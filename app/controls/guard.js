@@ -99,9 +99,11 @@ const place = (box, bounds) =>
     w: (box.width * 1000) / bounds.width,
     h: (box.height * 1000) / bounds.height,
   };
-// Less than a thousandth is rounding.
+// A few thousandths is rounding or a window settling after a resize.
+// The control identity is still checked separately, so this only forgives
+// small shifts of the same box, never a different target.
 const still = (a, b) =>
-  !!a && !!b && ["x", "y", "w", "h"].every((k) => Math.abs(a[k] - b[k]) < 1);
+  !!a && !!b && ["x", "y", "w", "h"].every((k) => Math.abs(a[k] - b[k]) < 4);
 // The part of `a` that can be seen inside `b`.
 function overlap(a, b) {
   if (!a || !b) return null;
@@ -652,11 +654,12 @@ class Guard {
   get uncertain() {
     return !!this.awaited && !this.lost;
   }
-  // The AI can finish before an app reacts. Give it one more second before
-  // saying that nobody can tell. This sends nothing.
+  // The AI can finish before an app reacts, and a split-screen spreadsheet
+  // can take seconds to redraw. Give it up to three seconds before saying
+  // that nobody can tell. This sends nothing.
   async late() {
     const { observation, signal } = this;
-    const until = performance.now() + 1000;
+    const until = performance.now() + 3000;
     let last = null;
     while (this.uncertain) {
       const frame = await this.read();
@@ -689,8 +692,17 @@ class Guard {
     if (
       (this.skipped || (this.unverified && !observation?.map)) &&
       mutates(step)
-    )
-      throw Error("Paused · Waiting for a new screen.");
+    ) {
+      // The new screen may simply not have arrived yet. Wait for it and
+      // look again before pausing the whole task.
+      await this.late();
+      signal.throwIfAborted();
+      if (
+        (this.skipped || (this.unverified && !observation?.map)) &&
+        mutates(step)
+      )
+        throw Error("Paused · Waiting for a new screen.");
+    }
     // The person clicked after Opensky's last input, and nobody has looked at
     // where the keys would go now.
     if (this.strayed && keys(step))
