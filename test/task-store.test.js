@@ -14,8 +14,13 @@ test("the last task survives a restart and can be cleared", (t) => {
     fs.rmSync(path.dirname(file), { recursive: true, force: true }),
   );
   assert.equal(loadTask(file), undefined);
-  saveTask(file, "Open Chrome and play the ACCA lecture", 1000);
-  assert.equal(loadTask(file, 2000), "Open Chrome and play the ACCA lecture");
+  saveTask(file, "Open Chrome and play the ACCA lecture", 1000, [
+    "Paused: the target changed.",
+  ]);
+  assert.deepEqual(loadTask(file, 2000), {
+    text: "Open Chrome and play the ACCA lecture",
+    progress: ["Paused: the target changed."],
+  });
   // A week later the request is stale and forgotten.
   assert.equal(loadTask(file, 1000 + 8 * 24 * 60 * 60 * 1000), undefined);
   clearTask(file);

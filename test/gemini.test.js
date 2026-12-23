@@ -814,8 +814,10 @@ test("Google transcript fragments constrain the call like one transcript", async
     [["Scroll", " up."], scroll, [[{ action: "scroll", dy: -600 }]]],
     [["Point at", " the Play", " button"], click, [], /marker/],
   ]) {
+    const heard = [];
     const { bot, actions, errors } = setup(t, "gemini", {
       findLabel: async () => null,
+      heard: (text) => heard.push(text),
     });
     const ws = await start(bot);
     bot.audio(Buffer.alloc(640));
@@ -830,6 +832,9 @@ test("Google transcript fragments constrain the call like one transcript", async
     await flush();
     await flush();
     assert.deepEqual(actions, expected, fragments.join(""));
+    // The spoken words are handed out cumulative, so the app can remember
+    // the task and carry it on after a pause.
+    assert.equal(heard.at(-1), fragments.join(""));
     if (error)
       assert.match(
         JSON.stringify(ws.sent.at(-1)) + errors.join(" "),
