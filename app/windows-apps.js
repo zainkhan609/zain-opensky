@@ -41,6 +41,14 @@ const apps = {
       "CapCut/CapCut.exe",
       "Programs/CapCut/CapCut.exe",
     ],
+    // CapCut also installs into a versioned subfolder, e.g.
+    // %LOCALAPPDATA%\CapCut\Apps\6.5.0\CapCut.exe, which the fixed
+    // paths above miss. Only version-named folders inside these fixed
+    // directories are considered, newest version first.
+    versioned: {
+      exe: "CapCut.exe",
+      dirs: ["CapCut/Apps", "Programs/CapCut/Apps"],
+    },
   },
   wps: {
     label: "WPS Office",
@@ -184,6 +192,46 @@ function resolveStartMenuShortcut(name, { env = process.env, shortcuts } = {}) {
 const isWindowsAppName = (name, options) =>
   windowsApps.includes(name) || !!resolveStartMenuShortcut(name, options);
 
+const validRoot = (root) =>
+  typeof root === "string" &&
+  /^[a-z]:[\\/]/i.test(root) &&
+  !root.split(/[\\/]/).includes("..");
+// Newest version-named subfolder of a fixed directory holding the exe,
+// e.g. CapCut\Apps\6.5.0\CapCut.exe. Nothing outside the fixed
+// directory, and no non-version folder name, is ever considered.
+function versionedCandidates(app, roots, list) {
+  const found = [];
+  for (const root of roots) {
+    if (!validRoot(root)) continue;
+    for (const dir of app.versioned.dirs) {
+      const base = path.join(root, dir);
+      let entries;
+      try {
+        entries = list(base);
+      } catch {
+        continue;
+      }
+      for (const entry of entries || []) {
+        const version = String(entry?.name ?? entry);
+        if (!/^\d+(\.\d+){1,3}$/.test(version)) continue;
+        found.push({
+          version: version.split(".").map(Number),
+          file: path.join(base, version, app.versioned.exe),
+        });
+      }
+    }
+  }
+  return found
+    .sort((a, b) => {
+      for (let i = 0; i < Math.max(a.version.length, b.version.length); i++) {
+        const diff = (b.version[i] || 0) - (a.version[i] || 0);
+        if (diff) return diff;
+      }
+      return 0;
+    })
+    .map(({ file }) => file);
+}
+
 // No PATH search. Only fixed locations, an exact packaged app ID, or an
 // exact Start Menu shortcut for an installed app can launch.
 async function openWindowsApp(
@@ -194,20 +242,13 @@ async function openWindowsApp(
     installed = registered,
     run = spawn,
     shortcuts,
+    list = (dir) => readdirSync(dir, { withFileTypes: true }),
   } = {},
 ) {
-  if (!windowsApps.includes(name)) {
-    if (!validAppName(name)) throw Error("Unsupported app");
-    const shortcut = resolveStartMenuShortcut(name, { env, shortcuts });
-    if (!shortcut)
-      throw Error(
-        name +
-          " was not found in the Start Menu. Click its desktop or taskbar icon instead.",
-      );
-    const explorer =
-      typeof env.SystemRoot === "string" && /^[a-z]:[\\/]/i.test(env.SystemRoot)
-        ? path.join(env.SystemRoot, "explorer.exe")
-        : null;
+  const launchShortcut = async (shortcut) => {
+    const explorer = validRoot(env.SystemRoot)
+      ? path.join(env.SystemRoot, "explorer.exe")
+      : null;
     if (!explorer || !exists(explorer) || !exists(shortcut.file))
       throw Error("Could not open " + shortcut.label + ".");
     try {
@@ -223,6 +264,16 @@ async function openWindowsApp(
     }
     // Explorer launches the shortcut; the receiving app is not identified.
     return undefined;
+  };
+  if (!windowsApps.includes(name)) {
+    if (!validAppName(name)) throw Error("Unsupported app");
+    const shortcut = resolveStartMenuShortcut(name, { env, shortcuts });
+    if (!shortcut)
+      throw Error(
+        name +
+          " was not found in the Start Menu. Click its desktop or taskbar icon instead.",
+      );
+    return launchShortcut(shortcut);
   }
   const app = apps[name];
   const candidates = [];
@@ -247,12 +298,36 @@ async function openWindowsApp(
       for (const relative of app.paths) add(root, relative);
     for (const relative of [].concat(app.user || []))
       add(env.LOCALAPPDATA, relative);
+    if (app.versioned)
+      candidates.push(
+        ...versionedCandidates(
+          app,
+          [
+            env.LOCALAPPDATA,
+            env.ProgramFiles,
+            env.ProgramW6432,
+            env["ProgramFiles(x86)"],
+          ],
+          list,
+        ),
+      );
   }
   const file = candidates.find(exists);
-  if (!file)
+  if (!file) {
+    // A listed app installed somewhere non-standard (a versioned
+    // folder the fixed paths miss, say) still has its Start Menu
+    // shortcut: use it instead of erroring on an installed app.
+    if (!app.id) {
+      const shortcut =
+        resolveStartMenuShortcut(app.label, { env, shortcuts }) ||
+        resolveStartMenuShortcut(name, { env, shortcuts });
+      if (shortcut) return launchShortcut(shortcut);
+    }
     throw Error(
-      app.label + " was not found in a standard Windows installation.",
+      app.label +
+        " was not found in a standard Windows installation. Click its desktop or taskbar icon instead.",
     );
+  }
   try {
     const child = run(file, args, {
       detached: true,

@@ -36,6 +36,10 @@ const aliases = {
   "visual studio code": "vscode",
   "vs code": "vscode",
   "cap cut": "capcut",
+  "capcut desktop": "capcut",
+  "cap cut desktop": "capcut",
+  "capcut video editor": "capcut",
+  "cap cut video editor": "capcut",
   "wps office": "wps",
   "wps pdf": "wps",
   "vlc media player": "vlc",
@@ -191,11 +195,11 @@ function local(input, language, platform = process.platform) {
   }
   const text = spoken(input);
   // "Open up Safari", "open the calculator app" and "open my pictures folder".
-  const open =
-    /^open (?:up )?(?:(?:my|the) )?([a-z0-9 ]+?)(?: (app|folder))?$/.exec(text);
-  if (open) {
-    const name = appName(open[1]);
-    const kind = open[2];
+  // The same apps in Roman Urdu: "CapCut kholo", "kholo CapCut",
+  // "cap cut open karo". Without this they fell through to the model,
+  // which could answer "Unsupported app" for an installed app.
+  const openStep = (raw, kind) => {
+    const name = appName(raw);
     if (
       (kind !== "app" && folders.includes(name)) ||
       (kind !== "folder" &&
@@ -203,6 +207,21 @@ function local(input, language, platform = process.platform) {
           (platform === "win32" && isWindowsAppName(name))))
     )
       return { action: "open", text: name };
+    return undefined;
+  };
+  const open =
+    /^open (?:up )?(?:(?:my|the) )?([a-z0-9 ]+?)(?: (app|folder))?$/.exec(text);
+  if (open) {
+    const step = openStep(open[1], open[2]);
+    if (step) return step;
+  }
+  const urduOpen =
+    /^([a-z0-9 ]+?) (?:kholo|khol do|kholna|open karo|open kar do)$/.exec(
+      text,
+    ) || /^(?:kholo|khol do) ([a-z0-9 ]+)$/.exec(text);
+  if (urduOpen) {
+    const step = openStep(urduOpen[1]);
+    if (step) return step;
   }
   // "Open youtube", "open youtube.com", "youtube kholo": a website opens
   // in the default browser. Only a known site name or a real domain

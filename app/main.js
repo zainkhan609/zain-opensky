@@ -455,7 +455,13 @@ function problem(message) {
   // person has to act on. Only needs-person errors (see
   // auto-resume.js) and a reached cap fall through to the sheet.
   if (isRecoverable(original) && scheduleAutoResume(original)) {
-    noteProgress("Paused: " + original);
+    noteProgress(
+      "Paused: " +
+        original +
+        (/unsupported app|was not found/i.test(original)
+          ? " Do not retry open with the same name and do not give up: double-click the app's clearly identified desktop or taskbar icon on the fresh screen instead."
+          : ""),
+    );
     // Never show raw provider text; the sheet only needs to say it paused.
     return end(
       "notice",
