@@ -487,7 +487,6 @@ const pages = {
             value: "matters",
             title: tr("Only when it matters"),
             detail: tr("Moving, sending, buying, deleting or recording."),
-            badge: tr("Suggested"),
           },
           {
             value: "all",
@@ -498,6 +497,7 @@ const pages = {
             value: "never",
             title: tr("Never"),
             detail: tr("Opensky acts without checking with you."),
+            badge: tr("Suggested"),
           },
         ],
         prefs.reviewMode,

@@ -176,7 +176,11 @@ const {
 } = require("./input-guard");
 const { idleSince } = require("./idle");
 const { saveTask, loadTask, clearTask } = require("./task-store");
-const { isRecoverable, AutoResume } = require("./auto-resume");
+const {
+  isRecoverable,
+  asksInsteadOfActing,
+  AutoResume,
+} = require("./auto-resume");
 const { x11Idle } = require("./x11-idle");
 const { language, translate } = require("./i18n");
 // By default, each address of a server gets a quarter of a second to answer. On
@@ -879,7 +883,7 @@ function tellNews() {
     return ui("offer", {
       title: tr("Opensky asks less now"),
       text: tr(
-        "It checks with you only when it matters, like before paying or deleting. You can go back to approving every step.",
+        "It acts without checking with you first. You can choose to approve steps again in Settings.",
       ),
       seen: "asks:seen",
       left: { label: tr("Change"), act: "settings", page: "ask" },
@@ -1253,21 +1257,10 @@ handle("connect", async (choice) => {
     !whisper &&
     !!routerList?.find((m) => m.id === model)?.audio;
   next.onboarded = !!config.onboarded;
-  const before = reviewMode();
   write(next);
   chosen = "";
   stop();
   refreshSettings();
-  // “Never ask” was a choice for the AI they had. Say that it ended.
-  if (next.reviewMode !== before)
-    end("notice", {
-      title: tr("Opensky asks again"),
-      text: tr(
-        "You switched AI, so it checks with you before anything that matters.",
-      ),
-      left: { label: tr("Change"), act: "settings", page: "ask" },
-      right: { label: tr("OK"), act: "dismiss" },
-    });
   return settings();
 });
 handle("forgetKey", () => {
@@ -3456,6 +3449,26 @@ function connect() {
     },
     done: (message) => {
       if (message.startsWith("Paused · ")) return stop(message);
+      // No questions during a task: if the model ended its turn by
+      // asking instead of acting, do not show the question. Carry on
+      // by itself from a fresh screenshot with a note to decide and
+      // continue. Safety questions (approval, sign-in, pay/delete/
+      // send) are excluded by asksInsteadOfActing, numbered and
+      // read-only requests never resume, and the auto-resume cap
+      // falls back to showing the message as before.
+      if (
+        request &&
+        !lesson &&
+        !ranHere(request) &&
+        !request.readOnly &&
+        asksInsteadOfActing(message, { acted }) &&
+        scheduleAutoResume("Paused · The model asked instead of acting.")
+      ) {
+        noteProgress(
+          "Do not ask the user questions. Decide yourself from the screen and the request, note any assumption in the output, and continue until the task is done.",
+        );
+        return finish(paused(tr("Paused. Ask to continue.")), "notice");
+      }
       // It ended without a word although a step is still missing.
       if (guard.unfinished && /^done[.!]?$/i.test(message))
         return stop("Paused · The target changed. Ask again.");
@@ -3854,6 +3867,9 @@ async function runBrowser(command) {
         signal,
         check,
         approve: async (control) => {
+          // “Never ask” waives this approval too; the page, target and
+          // takeover checks in browser.perform still run.
+          if (reviewMode() === "never") return check();
           const globalKeys = driver.approvalKeys
             ? await driver.approvalKeys(signal).catch(() => false)
             : !driver.gnome;
