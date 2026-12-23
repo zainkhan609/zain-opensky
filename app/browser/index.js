@@ -1,6 +1,7 @@
 const { randomUUID } = require("node:crypto");
 const { cleanName } = require("../controls/map");
 const { locate } = require("./control");
+const { websiteURL, siteNames } = require("../website");
 
 // All errors that cross into the bar are fixed codes. Chromium exceptions
 // may contain URLs, field data or page-controlled text.
@@ -15,29 +16,23 @@ function fail(code) {
 }
 
 function browserURL(raw) {
-  if (
-    typeof raw !== "string" ||
-    raw.length > 4096 ||
-    /[\s\\\p{Cc}\p{Cf}]/u.test(raw) ||
-    !/^https:\/\/[^/?#]+/i.test(raw) ||
-    /^https:\/\/[^/?#]*@/i.test(raw)
-  )
-    return null;
+  return websiteURL(raw);
+}
+// Navigation inside the separate window stays on the exact origin it
+// opened with. This check never normalizes: an http page is not the same
+// origin as its https upgrade, and a bare name is not an address at all.
+function sameOrigin(raw, origin) {
   try {
     const url = new URL(raw);
-    if (
-      url.protocol === "https:" &&
-      url.hostname &&
+    return (
+      ["http:", "https:"].includes(url.protocol) &&
       !url.username &&
-      !url.password
-    )
-      return url.href;
-  } catch {}
-  return null;
-}
-function sameOrigin(raw, origin) {
-  const url = browserURL(raw);
-  return !!url && new URL(url).origin === origin;
+      !url.password &&
+      url.origin === origin
+    );
+  } catch {
+    return false;
+  }
 }
 
 function windowFor({ BrowserWindow, session }, origin) {
@@ -411,4 +406,4 @@ function createBrowser(electron) {
   return { open, perform, cancel, close, isOpen };
 }
 
-module.exports = { createBrowser, browserURL };
+module.exports = { createBrowser, browserURL, websiteURL, siteNames };
