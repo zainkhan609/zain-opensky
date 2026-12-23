@@ -139,7 +139,7 @@ An AI has one tool, called `desktop`, and these are the only things it can do wi
 
 With every step, the AI must also say what the step causes: pay, delete, send, move, run, agree or nothing. That can only make Opensky ask more often, never less.
 
-If DeepSeek omits the action list, sends it as text or gives too few or too many steps, Opensky can ask once for a fresh list. ChatGPT gets one chance per request to correct an oversized list, invalid screen coordinates, missing image bounds or a step that doesn’t say what it causes. On the first call only, it can also use that chance for an unsupported app name or shortcut. Opensky discards the entire rejected call before any action runs. The correction uses the same screen and counts toward the 60 rounds. Stop and the usual target checks still apply.
+If DeepSeek omits the action list, sends it as text or gives too few or too many steps, Opensky can ask once for a fresh list. ChatGPT gets one chance per request to correct an oversized list, invalid screen coordinates, missing image bounds or a step that doesn’t say what it causes. On the first call only, it can also use that chance for an unsupported app name or shortcut. Opensky discards the entire rejected call before any action runs. The correction uses the same screen and counts toward the 20 rounds. Stop and the usual target checks still apply.
 
 ### Rules
 
@@ -731,8 +731,8 @@ You never have to fight Opensky for your computer.
 | **STOP-4** | Stop can’t undo a click that already reached an app, and Opensky doesn’t pretend that it can. |
 | **STOP-5** | **Carry on** looks at the screen before resuming a request, because part of the work may be done already. If no words came through yet and the microphone is still on, the bar returns to **Listening** with the same microphone. |
 | **STOP-6** | On Windows, a key that doesn’t type anything and is already stuck down when you send a request or start listening doesn’t count as typing. That covers input method keys such as Hangul or Kanji, Caps Lock, F13 to F24, and media and volume keys. Pressing it again counts as keyboard use. Another key that stays down, such as Ctrl, still pauses, because it would change what Opensky types. The pause says so. |
-| **STOP-8** | The words of the last unfinished request are kept on this computer for up to a week, so after a restart **Carry on** still knows the task. Finishing the work or pressing Stop forgets it. |
 | **STOP-7** | Opening the bar during work pauses it. A pending local search can’t go on to ask the AI, and a delayed app launch is cancelled. The next spoken request can give the keyboard back unless you typed in the bar. |
+| **STOP-8** | The words of the last unfinished request, spoken or typed, and short progress notes are kept on this computer for up to a week, so after a pause, disconnect or restart **Carry on** still knows the task and where it stopped. Finishing the work or pressing Stop forgets it. |
 
 On Linux, people can choose how much mouse movement counts, under **Settings → More**. Opensky can’t always tell there that you’ve started typing, so use Stop or click the bar. Where the system keeps <kbd>Esc</kbd> for itself, such as Hyprland, people use [their own stop shortcut](docs/linux.md).
 
