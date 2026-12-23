@@ -220,11 +220,11 @@ class Guard {
     this.reset();
   }
   asks(step, item, kind) {
-    // A numbered selection is chosen locally from a badge, so it always gets
-    // the preview and one-time approval promised in SECURITY.md.
-    if (item?.number != null) return true;
     const mode = this.reviewMode();
+    // “Never ask” means no action approval at all in this fork, including a
+    // numbered selection the person just chose by its badge.
     if (mode === "never") return false;
+    if (item?.number != null) return true;
     // Ask when a mistake would pay, send, delete, move or record something.
     if (mode === "matters") return !!kind;
     return true;
@@ -794,13 +794,18 @@ class Guard {
     if (!observation && !this.observation)
       this.observation = { frame, map: null, focus: seen };
     // A saved sequence can outlive the connection for which someone
-    // reduced model prompts. Always review its sensitive steps.
+    // reduced model prompts. Review its sensitive steps unless the owner
+    // chose “Never ask”, which waives action approval in this fork.
     const app = review && !background ? this.front() : null;
     const kind = review ? cost(step, { item, app }) : null;
     // Clicking Allow, or pressing its shortcut, is the person's doing too, but
     // it changes nothing else.
     let allowed;
-    if (review && (requireReview || this.asks(step, item, kind))) {
+    if (
+      review &&
+      this.reviewMode() !== "never" &&
+      (requireReview || this.asks(step, item, kind))
+    ) {
       const typed = this.typed;
       const words = await this.written(app, item);
       signal.throwIfAborted();
