@@ -149,7 +149,7 @@ If DeepSeek omits the action list, sends it as text or gives too few or too many
 | **RUN-2** | An AI can ask for 1 to 8 steps at a time. All of them are checked before the first one runs. If one is wrong, none of them run. Each step must say what it does, even if it has no lasting effect. An unknown or missing effect stops the whole group. ChatGPT may send a corrected group once. |
 | **RUN-3** | Only one task controls the desktop at a time. |
 | **RUN-4** | What’s on the screen, and what an AI says, is never treated as an instruction from you. |
-| **RUN-5** | With an API key or your own server, Opensky pauses after 60 rounds with the AI, so it can’t go on forever. |
+| **RUN-5** | With an API key or your own server, Opensky pauses after 60 rounds with the AI and then carries on by itself from a fresh screen (STOP-9), so long jobs finish without anyone pressing **Carry on**, while repeated pauses with no progress still stop it. |
 | **RUN-6** | When it isn’t listening, Opensky closes the connection to the AI 90 seconds after your last request. |
 
 **Code and tests.** [main.js](app/main.js) decides what happens and carries out each step. [commands.js](app/commands.js) recognizes commands and checks every batch. Tests: [core](test/core.test.js), [typed command](test/typed-command.test.js), [chat completions](test/chat-completions.test.js). [check-understanding.js](scripts/check-understanding.js) gives a real AI everyday tasks in stand-in apps.
@@ -733,6 +733,7 @@ You never have to fight Opensky for your computer.
 | **STOP-6** | On Windows, a key that doesn’t type anything and is already stuck down when you send a request or start listening doesn’t count as typing. That covers input method keys such as Hangul or Kanji, Caps Lock, F13 to F24, and media and volume keys. Pressing it again counts as keyboard use. Another key that stays down, such as Ctrl, still pauses, because it would change what Opensky types. The pause says so. |
 | **STOP-7** | Opening the bar during work pauses it. A pending local search can’t go on to ask the AI, and a delayed app launch is cancelled. The next spoken request can give the keyboard back unless you typed in the bar. |
 | **STOP-8** | The words of the last unfinished request, spoken or typed, and short progress notes are kept on this computer for up to a week, so after a pause, disconnect or restart **Carry on** still knows the task and where it stopped. Finishing the work or pressing Stop forgets it. |
+| **STOP-9** | A recoverable pause — the target changed, a new screen was slow, the connection dropped, or the round limit was reached — carries on by itself after a short wait, looking at a fresh screen first and never replaying the step that paused, so nobody has to press **Carry on**. Pressing Stop, typing a new request or taking control cancels the wait. Pauses that need the person never resume by themselves, and repeated pauses with no progress stop after five tries and show **Paused** with **Carry on**. |
 
 On Linux, people can choose how much mouse movement counts, under **Settings → More**. Opensky can’t always tell there that you’ve started typing, so use Stop or click the bar. Where the system keeps <kbd>Esc</kbd> for itself, such as Hyprland, people use [their own stop shortcut](docs/linux.md).
 
