@@ -152,6 +152,7 @@ If an AI sends more than eight steps at once, Opensky runs only the first eight,
 | **RUN-5** | With an API key or your own server, Opensky pauses after 60 rounds with the AI and then carries on by itself from a fresh screen (STOP-9), so long jobs finish without anyone pressing **Carry on**, while repeated pauses with no progress still stop it. |
 | **RUN-6** | When it isn’t listening, Opensky closes the connection to the AI 90 seconds after your last request. |
 | **RUN-7** | The AI is told never to refuse or give up because a task is complex or long. It breaks the task into small steps and keeps going; for spreadsheet, accounting or exam questions it reads the whole question, extracts the data, builds the answer with formulas and workings in the cells, checks totals, and writes any assumption in the sheet instead of stopping. Safety rules still stop it. |
+| **RUN-8** | The AI is told never to ask the person a question during a task — no clarifying questions and no asking which option to use or whether to continue. It decides from the screen and the request, notes any assumption in the output or sheet, and keeps working until done. If it still ends a turn by asking instead of acting, Opensky does not show the question: it carries on by itself from a fresh screen with a note to decide and continue (STOP-9 cap applies). It never asks for permission or approval either. Only sign-in or API-key entry the person must type themselves, and Stop or taking control, still stop for the person. |
 
 **Code and tests.** [main.js](app/main.js) decides what happens and carries out each step. [commands.js](app/commands.js) recognizes commands and checks every batch. Tests: [core](test/core.test.js), [typed command](test/typed-command.test.js), [chat completions](test/chat-completions.test.js). [check-understanding.js](scripts/check-understanding.js) gives a real AI everyday tasks in stand-in apps.
 
@@ -257,7 +258,7 @@ Opensky doesn’t have an AI of its own. You choose one, and you can change it w
 | **AI-3** | A key is only ever sent to the company it belongs to. A server’s key belongs to one address and isn’t sent to another. |
 | **AI-4** | Keys are encrypted by your system. If it can’t do that, Opensky doesn’t save the key. |
 | **AI-5** | Opensky never switches to another AI by itself, and a failed ChatGPT request never turns into API charges. |
-| **AI-6** | Switching AI turns off **Share button names**, changes **Never** ask back to **Only when it matters**, and doesn’t carry over permission to listen when the bar opens. |
+| **AI-6** | Switching AI turns off **Share button names** and doesn’t carry over permission to listen when the bar opens. It does not change **Ask before**: in this fork the owner chose **Never** as the default, and switching AI keeps it. |
 | **AI-7** | A broken entry in ChatGPT’s list doesn’t hide the other models. On your own server, neither does one that refuses your key, unless all the models Opensky tests refuse it. When you change ChatGPT models in Settings, Opensky checks that your account offers the new model for pictures. If the check fails, you keep the current model. For loopback, private IP and `.local` addresses, browsing the list makes no model requests. **Continue** in setup and a new selection in **More models** check just the chosen model. For other addresses, Opensky checks up to four models while fetching the list. Checks use a tiny test picture, never your screen. Setup disables listed models that fail the picture test. If the server doesn’t support listing models, you can enter a name. That model must return a usable answer. If it answers but vision is uncertain, Opensky warns you before you choose it. A refused key or network failure still needs to be resolved first. |
 | **AI-8** | HTTP works only for loopback addresses, private network IP addresses and device names such as `studio.local`. Opensky warns before using unencrypted HTTP on the network. Other hostnames require HTTPS even if they resolve to private addresses. |
 | **AI-9** | You can continue setup or press **Cancel** while the local model downloads or is checked. **Resume** keeps the bytes already downloaded. If the connection drops, the download carries on by itself where it was. It stops and says so when nothing more arrives after four more tries within a minute or so, or right away if nothing arrived at all. If a download exceeds the expected size, Opensky discards the partial file and starts from the beginning next time. Only completed files reduce the space required. Opensky checks each file against a built-in fingerprint before use and deletes a file that doesn’t match. If you press **Stop** while the model starts, Opensky discards the pending request. |
@@ -511,7 +512,7 @@ Type `open browser https://example.org/` to open a site in its own window. A bar
 | --- | --- |
 | **WEB-1** | Only the bar accepts these typed commands. They end any live session and stay out of model requests and retries. The website receives the visit and any information you submit. |
 | **WEB-2** | One origin per temporary session, HTTPS except a site on this computer. Navigation never leaves that exact origin, including by downgrading to http. The window has no access to your regular profile, desktop input, app bridge, downloads or new windows. |
-| **WEB-3** | Each click, field replacement or drop-down choice needs one visible, stable, enabled control and fresh approval by hand. Show the site, control, any named group and a preview or exact words. Recheck the same page, dialog, group, control and option before acting. Refusal, takeover or a changed target ends the attempt. |
+| **WEB-3** | Each click, field replacement or drop-down choice needs one visible, stable, enabled control. Unless **Ask before** is **Never** (this fork’s default), it also needs fresh approval by hand, showing the site, control, any named group and a preview or exact words. Recheck the same page, dialog, group, control and option before acting. Refusal, takeover or a changed target ends the attempt. |
 | **WEB-4** | Stop cancels pending work. It leaves the page open. Neither the pointer nor the system keyboard is needed to perform the action. A site may ignore it or execute its own code. |
 | **WEB-5** | Wait up to 1.5 seconds for readiness without acting. A named row or group must be unique. Stay inside the active modal dialog. Check selections, checkboxes, radio buttons and reported expansion changes locally. Tell the person if the result is unclear. Never repeat an action automatically. |
 
@@ -637,7 +638,7 @@ The Windows helper that checks where keys go stays ready between requests. **Sto
 
 ## Asking first
 
-This is how Opensky earns trust. It doesn’t ask about every click, because people stop reading questions they see all day. It asks when a mistake would cost you something.
+In this fork the owner chose **Never** as the default: Opensky acts without asking for permission or approval during a task, including before ordinary and sensitive steps the person asked for. The table below applies only if **Only when it matters** is chosen in Settings. Stop and taking control always work, and sign-in or API-key entry is still typed by the person themselves; Opensky never enters credentials.
 
 | What it’s about to do | Does it ask? | Can you say “Allow”? |
 | --- | --- | --- |
@@ -658,9 +659,9 @@ This is how Opensky earns trust. It doesn’t ask about every click, because peo
 
 | Choice | What it means |
 | --- | --- |
-| **Only when it matters** | The table above. This is what everyone starts with |
+| **Only when it matters** | The table above |
 | **Every click and keystroke** | Asks before nearly everything. Good for anything sensitive |
-| **Never** | Doesn’t ask. Opensky explains the risk first |
+| **Never** | Doesn’t ask for permission or approval. This fork’s default, chosen by its owner; switching AI keeps it |
 
 ### Rules
 
@@ -677,7 +678,7 @@ This is how Opensky earns trust. It doesn’t ask about every click, because peo
 | **ASK-8** | The effect the AI declares for a step can add a question. It can’t take away one that Opensky has its own reason for. Changing the order of modifier keys or repeating one can’t skip a question. |
 | **ASK-9** | A click in the first 400 milliseconds is ignored, because it was probably meant for something else. Long text has to be scrolled to the end first. |
 | **ASK-10** | After “Allow”, Opensky checks the app and the target once more. For typing and keys, the target is the box that gets them. If they changed, it doesn’t act. Something moving elsewhere on the screen doesn’t count. On a Mac, a click on “Allow” brings Opensky forward, so it first gives the keyboard back to the app you were in. |
-| **ASK-11** | Clicking a number always asks, and so do the sensitive steps of a workflow, even with **Never**. |
+| **ASK-11** | Clicking a number and the sensitive steps of a workflow ask first, unless **Ask before** is **Never**. With **Never** they run without approval, after the usual target and takeover checks. |
 | **ASK-12** | If you say no or don’t answer, nothing is done, and you can ask for it again with one button. |
 
 **It can still miss something.** A page can give a button a harmless name. [What it can miss](SECURITY.md#when-opensky-asks-first)
@@ -734,7 +735,7 @@ You never have to fight Opensky for your computer.
 | **STOP-6** | On Windows, a key that doesn’t type anything and is already stuck down when you send a request or start listening doesn’t count as typing. That covers input method keys such as Hangul or Kanji, Caps Lock, F13 to F24, and media and volume keys. Pressing it again counts as keyboard use. Another key that stays down, such as Ctrl, still pauses, because it would change what Opensky types. The pause says so. |
 | **STOP-7** | Opening the bar during work pauses it. A pending local search can’t go on to ask the AI, and a delayed app launch is cancelled. The next spoken request can give the keyboard back unless you typed in the bar. |
 | **STOP-8** | The words of the last unfinished request, spoken or typed, and short progress notes are kept on this computer for up to a week, so after a pause, disconnect or restart **Carry on** still knows the task and where it stopped. Finishing the work or pressing Stop forgets it. |
-| **STOP-9** | A recoverable pause or error — the target changed, a new screen was slow, an action (scroll, type, press, click or open) could not be confirmed, the model sent an invalid or oversized batch, a step was unsupported, the connection dropped, timed out or its upload stalled, or the round limit was reached — carries on by itself after a short wait, looking at a fresh screen first, keeping the saved task and progress notes, and never replaying the step that paused, so nobody has to press **Carry on** or **Try again** or re-explain the task. A batch of more than eight actions runs its first eight and continues next round instead of erroring. Pressing Stop, typing a new request or taking control cancels the wait. Only pauses that need the person never resume by themselves: Stop or cancel, taking control, a sensitive-action approval, an API-key or sign-in problem, a numbered choice, a repeated identical action, or Windows blocking the input. Repeated pauses with no progress stop after five tries and show **Paused** with **Carry on**. |
+| **STOP-9** | A recoverable pause or error — the target changed, a new screen was slow, an action (scroll, type, press, click or open) could not be confirmed, the model sent an invalid or oversized batch, a step was unsupported, the connection dropped, timed out or its upload stalled, or the round limit was reached — carries on by itself after a short wait, looking at a fresh screen first, keeping the saved task and progress notes, and never replaying the step that paused, so nobody has to press **Carry on** or **Try again** or re-explain the task. A batch of more than eight actions runs its first eight and continues next round instead of erroring. Pressing Stop, typing a new request or taking control cancels the wait. Only pauses that need the person never resume by themselves: Stop or cancel, taking control, a sensitive-action approval when the chosen **Ask before** level asks for one, an API-key or sign-in problem, a numbered choice, a repeated identical action, or Windows blocking the input. Repeated pauses with no progress stop after five tries and show **Paused** with **Carry on**. |
 
 On Linux, people can choose how much mouse movement counts, under **Settings → More**. Opensky can’t always tell there that you’ve started typing, so use Stop or click the bar. Where the system keeps <kbd>Esc</kbd> for itself, such as Hyprland, people use [their own stop shortcut](docs/linux.md).
 
@@ -783,7 +784,7 @@ A way to click by voice without describing anything. Say “Show numbers” and 
 | --- | --- |
 | **NUM-1** | Up to 48 numbers, for 20 seconds. |
 | **NUM-2** | A number is used once. After that, or if the window changes, ask for new ones. Hiding the numbers or asking for a new list cancels any earlier lookup or pending preview. |
-| **NUM-3** | Clicking a number always asks first and shows which button it is. Speech can mishear a number. |
+| **NUM-3** | Clicking a number asks first and shows which button it is, unless **Ask before** is **Never**. Speech can mishear a number. |
 | **NUM-4** | A number that isn’t there is never guessed, and never passed on to an AI. **Try again** and **Carry on** keep a numbered selection local even after the numbers disappear. Without numbers on the screen, a request that names something, such as “Click three dots” or “Click one of the results”, is no selection and goes to the AI. |
 | **NUM-5** | Buttons with an unclear position are left out instead of getting a wrong number. |
 
@@ -820,7 +821,7 @@ When all the page tabs stay visible, save `["expect selected Page 1","click Next
 | --- | --- |
 | **FLOW-1** | Workflows run on your computer and never go to an AI, not even a misspelled one. |
 | **FLOW-2** | What you fill in is always treated as plain text. It can’t turn into a command. |
-| **FLOW-3** | Clicks, typing and other sensitive steps ask every time, whatever you chose under **Ask before**. |
+| **FLOW-3** | Clicks, typing and other sensitive steps ask every time, unless **Ask before** is **Never**. |
 | **FLOW-4** | A step that names a control needs one match in a completed search. If a step fails, the rest is skipped. Steps that are done stay done. |
 | **FLOW-5** | Saving and deleting only work by typing. Running and listing also work by voice. |
 | **FLOW-6** | The steps are saved as plain text. What you fill in isn’t saved. |
@@ -886,7 +887,7 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 | --- | --- | --- |
 | **Your AI** | The account or key, the model, the speed with ChatGPT, live conversation | What you chose in setup |
 | **Voice** | On or off, the language, who hears you, listening when the bar opens | On, automatic, on your computer, listening. On Linux, the AI hears you if it can |
-| **Ask before** | [When Opensky asks](#asking-first) | Only when it matters |
+| **Ask before** | [When Opensky asks](#asking-first) | Never |
 | **Access** | [Each permission](#permissions), and one test for all of them | |
 | **Shortcut** | The keys that open Opensky | Ctrl + Space |
 | **Show Opensky in** | Menu bar or tray, Dock or taskbar, or both | Both |
