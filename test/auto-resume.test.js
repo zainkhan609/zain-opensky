@@ -10,6 +10,9 @@ test("recoverable pauses resume by themselves", () => {
     "Paused. Ask to continue.",
     "Paused after 60 steps. Ask to continue.",
     "Gemini Live disconnected. Start again to reconnect.",
+    // Slow uplink mid-task: the session closes, so carrying on
+    // reconnects and resumes the saved task instead of forgetting it.
+    "Gemini Live upload stalled. Check your connection.",
   ])
     assert.equal(isRecoverable(reason), true, reason);
 });
@@ -24,6 +27,7 @@ test("pauses that need the person never auto-resume", () => {
     "Action cancelled",
     "Windows blocked input",
     "Check your API key. The network request failed.",
+    "Gemini Live connection failed. Check your network and API key.",
     "",
     undefined,
   ])
