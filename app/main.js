@@ -125,6 +125,7 @@ const {
 } = require("./visibility");
 const { Pointer, Unseen, gridPoint, wheelRest } = require("./pointer");
 const { createBrowser } = require("./browser");
+const { websiteURL } = require("./website");
 const {
   browserCommand,
   browserProposal,
@@ -358,8 +359,7 @@ function scheduleAutoResume(original) {
         progress: saved.progress,
       };
   }
-  if (!request || request.number !== undefined || request.inspect)
-    return false;
+  if (!request || request.number !== undefined || request.inspect) return false;
   const delay = autoResume.notePause({ acted });
   if (delay === null) return false;
   cancelAutoResume();
@@ -2332,6 +2332,13 @@ function restPointer() {
   pointerTimer = setTimeout(clearOverlay, 900);
 }
 async function openProgram(name) {
+  // A website address or known site name opens in the default browser.
+  // websiteURL re-checks it here, so nothing but http(s) reaches the OS.
+  const site = websiteURL(name);
+  if (site && /^https?:\/\//i.test(name)) {
+    await shell.openExternal(site);
+    return;
+  }
   if (folders.includes(name)) {
     const error = await shell.openPath(app.getPath(name));
     if (error) throw Error("Could not open the " + name + " folder.");
@@ -2341,7 +2348,10 @@ async function openProgram(name) {
     await driver.launch(name);
     return;
   }
-  if (process.platform === "win32" && windowsApps.includes(name))
+  if (
+    process.platform === "win32" &&
+    (windowsApps.includes(name) || !Object.hasOwn(programs, name))
+  )
     return openWindowsApp(name);
   const target = programs[name][mac ? 0 : 1];
   if (mac) {

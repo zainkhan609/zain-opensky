@@ -1,6 +1,6 @@
 const { spawn } = require("node:child_process");
 const { once } = require("node:events");
-const { statSync, realpathSync } = require("node:fs");
+const { statSync, realpathSync, readdirSync } = require("node:fs");
 const { win32: path } = require("node:path");
 
 const office = (exe) => [
@@ -26,6 +26,58 @@ const apps = {
     id: "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
   },
   teams: { label: "Teams", id: "MSTeams_8wekyb3d8bbwe!MSTeams" },
+  powerpoint: { label: "PowerPoint", paths: office("POWERPNT.EXE") },
+  outlook: { label: "Outlook", paths: office("OUTLOOK.EXE") },
+  firefox: {
+    label: "Firefox",
+    paths: ["Mozilla Firefox/firefox.exe"],
+    user: "Mozilla Firefox/firefox.exe",
+  },
+  capcut: {
+    label: "CapCut",
+    paths: ["CapCut/Apps/CapCut.exe", "CapCut/CapCut.exe"],
+    user: [
+      "CapCut/Apps/CapCut.exe",
+      "CapCut/CapCut.exe",
+      "Programs/CapCut/CapCut.exe",
+    ],
+  },
+  wps: {
+    label: "WPS Office",
+    paths: [
+      "Kingsoft/WPS Office/ksolaunch.exe",
+      "Kingsoft/WPS Office/office6/wps.exe",
+    ],
+    user: [
+      "Kingsoft/WPS Office/ksolaunch.exe",
+      "Kingsoft/WPS Office/office6/wps.exe",
+    ],
+  },
+  vlc: { label: "VLC", paths: ["VideoLAN/VLC/vlc.exe"] },
+  telegram: {
+    label: "Telegram",
+    paths: ["Telegram Desktop/Telegram.exe"],
+    user: "Telegram Desktop/Telegram.exe",
+  },
+  netflix: {
+    label: "Netflix",
+    id: "4DF9E0F8.Netflix_mcm4njqhnhss8!NetflixApp",
+  },
+  ultraviewer: {
+    label: "UltraViewer",
+    paths: ["UltraViewer/UltraViewer_Desktop.exe"],
+    user: "UltraViewer/UltraViewer_Desktop.exe",
+  },
+  planetvpn: {
+    label: "Planet VPN",
+    paths: ["Planet VPN/PlanetVPN.exe", "PlanetVPN/PlanetVPN.exe"],
+    user: ["Planet VPN/PlanetVPN.exe", "PlanetVPN/PlanetVPN.exe"],
+  },
+  "3utools": {
+    label: "3uTools",
+    paths: ["3uTools/3uTools.exe"],
+    user: "3uTools/3uTools.exe",
+  },
 };
 const windowsApps = Object.freeze(Object.keys(apps));
 
@@ -54,7 +106,86 @@ function registered(family) {
   return result === 122 && count.readUInt32LE() > 0; // ERROR_INSUFFICIENT_BUFFER
 }
 
-// No PATH search. Only fixed locations or an exact packaged app ID can launch.
+// Any installed app can open by name through its Start Menu shortcut.
+// Only .lnk files inside the two Start Menu Programs folders count:
+// no PATH search, no Desktop/Downloads files, no scripts or documents,
+// and the name must match a shortcut name exactly once punctuation and
+// spacing are ignored. Uninstallers and Startup entries never launch.
+const normalizeAppName = (text) =>
+  String(text || "")
+    .toLowerCase()
+    .replace(/\.lnk$/, "")
+    .replace(/[^a-z0-9]+/g, "");
+const validAppName = (name) =>
+  typeof name === "string" &&
+  name.length <= 80 &&
+  /^[a-z0-9][a-z0-9 .+&-]*$/i.test(name) &&
+  !/\.(exe|bat|cmd|ps1|vbs|js|msi|lnk|url)$/i.test(name.trim());
+function startMenuRoots(env) {
+  const roots = [];
+  for (const root of [env.APPDATA, env.ProgramData, env.PROGRAMDATA])
+    if (
+      typeof root === "string" &&
+      /^[a-z]:[\\/]/i.test(root) &&
+      !root.split(/[\\/]/).includes("..")
+    )
+      roots.push(
+        path.join(root, "Microsoft", "Windows", "Start Menu", "Programs"),
+      );
+  return [...new Set(roots.map((root) => root.toLowerCase()))].map((lower) =>
+    roots.find((root) => root.toLowerCase() === lower),
+  );
+}
+function scanShortcuts(roots) {
+  const found = [];
+  const walk = (dir, depth) => {
+    if (depth > 4 || found.length >= 2000) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name.toLowerCase() !== "startup") walk(file, depth + 1);
+      } else if (entry.isFile() && /\.lnk$/i.test(entry.name)) found.push(file);
+    }
+  };
+  for (const root of roots) walk(root, 0);
+  return found;
+}
+let shortcutCache = { at: 0, key: "", files: [] };
+function resolveStartMenuShortcut(name, { env = process.env, shortcuts } = {}) {
+  if (!validAppName(name)) return null;
+  const wanted = normalizeAppName(name);
+  if (!wanted || wanted.includes("uninstall")) return null;
+  const roots = startMenuRoots(env);
+  if (!roots.length) return null;
+  let files = shortcuts;
+  if (!files) {
+    const key = roots.join("|").toLowerCase();
+    if (shortcutCache.key !== key || Date.now() - shortcutCache.at > 30000)
+      shortcutCache = { at: Date.now(), key, files: scanShortcuts(roots) };
+    files = shortcutCache.files;
+  }
+  for (const file of files) {
+    if (typeof file !== "string" || !/\.lnk$/i.test(file)) continue;
+    const lower = file.toLowerCase();
+    if (!roots.some((root) => lower.startsWith(root.toLowerCase() + "\\")))
+      continue;
+    if (lower.split("\\").includes("startup")) continue;
+    const label = path.basename(file).replace(/\.lnk$/i, "");
+    if (normalizeAppName(label) === wanted) return { label, file };
+  }
+  return null;
+}
+const isWindowsAppName = (name, options) =>
+  windowsApps.includes(name) || !!resolveStartMenuShortcut(name, options);
+
+// No PATH search. Only fixed locations, an exact packaged app ID, or an
+// exact Start Menu shortcut for an installed app can launch.
 async function openWindowsApp(
   name,
   {
@@ -62,9 +193,37 @@ async function openWindowsApp(
     exists = isFile,
     installed = registered,
     run = spawn,
+    shortcuts,
   } = {},
 ) {
-  if (!windowsApps.includes(name)) throw Error("Unsupported app");
+  if (!windowsApps.includes(name)) {
+    if (!validAppName(name)) throw Error("Unsupported app");
+    const shortcut = resolveStartMenuShortcut(name, { env, shortcuts });
+    if (!shortcut)
+      throw Error(
+        name +
+          " was not found in the Start Menu. Click its desktop or taskbar icon instead.",
+      );
+    const explorer =
+      typeof env.SystemRoot === "string" && /^[a-z]:[\\/]/i.test(env.SystemRoot)
+        ? path.join(env.SystemRoot, "explorer.exe")
+        : null;
+    if (!explorer || !exists(explorer) || !exists(shortcut.file))
+      throw Error("Could not open " + shortcut.label + ".");
+    try {
+      const child = run(explorer, [shortcut.file], {
+        detached: true,
+        stdio: "ignore",
+        shell: false,
+      });
+      await once(child, "spawn");
+      child.unref();
+    } catch {
+      throw Error("Could not open " + shortcut.label + ".");
+    }
+    // Explorer launches the shortcut; the receiving app is not identified.
+    return undefined;
+  }
   const app = apps[name];
   const candidates = [];
   const add = (root, relative) => {
@@ -86,7 +245,8 @@ async function openWindowsApp(
       env["ProgramFiles(x86)"],
     ]))
       for (const relative of app.paths) add(root, relative);
-    if (app.user) add(env.LOCALAPPDATA, app.user);
+    for (const relative of [].concat(app.user || []))
+      add(env.LOCALAPPDATA, relative);
   }
   const file = candidates.find(exists);
   if (!file)
@@ -109,4 +269,10 @@ async function openWindowsApp(
   }
 }
 
-module.exports = { windowsApps, openWindowsApp };
+module.exports = {
+  windowsApps,
+  openWindowsApp,
+  resolveStartMenuShortcut,
+  isWindowsAppName,
+  normalizeAppName,
+};

@@ -9,6 +9,19 @@ function browserCommand(input) {
   const raw = withoutCommandPrefix(input.trimStart());
   const value = raw.trimEnd();
   if (/^open\s+browser(?:\s+app)?(?:,?\s+please)?[.!?]*$/i.test(value)) return;
+  // A website command with a refused address (credentials, file:,
+  // javascript:) stays local and invalid; it never reaches a model.
+  // A good address falls through to the default-browser open command.
+  const site =
+    /^open\s+(?:up\s+)?(?:the\s+)?(\S+)(?:\s+(?:website|site))?[.!?]*$/i.exec(
+      value,
+    ) || /^(\S+)\s+(?:kholo|khol do|open karo)[.!?]*$/i.exec(value);
+  if (
+    site &&
+    (/^[a-z][a-z0-9+.-]*:/i.test(site[1]) || site[1].includes("@")) &&
+    !browserURL(site[1])
+  )
+    return { action: "invalid" };
   if (!/^(?:(?:open|close)\s+)?browser\b/i.test(value)) return;
   const invalid = { action: "invalid" };
   if (/^close\s+browser$/i.test(value)) return { action: "close" };

@@ -1,6 +1,7 @@
 const { quickCommand, withoutTrailingPunctuation } = require("./languages");
 const { shortcut } = require("./shortcuts");
-const { windowsApps } = require("./windows-apps");
+const { windowsApps, isWindowsAppName } = require("./windows-apps");
+const { websiteURL } = require("./website");
 const folders = ["desktop", "downloads", "documents", "pictures", "videos"];
 const programs = {
   calendar: ["Calendar", "outlookcal:"],
@@ -34,6 +35,15 @@ const aliases = {
   "microsoft teams": "teams",
   "visual studio code": "vscode",
   "vs code": "vscode",
+  "cap cut": "capcut",
+  "wps office": "wps",
+  "wps pdf": "wps",
+  "vlc media player": "vlc",
+  "mozilla firefox": "firefox",
+  "microsoft powerpoint": "powerpoint",
+  "microsoft outlook": "outlook",
+  "planet vpn": "planetvpn",
+  "3u tools": "3utools",
   finder: "files",
   "file explorer": "files",
   "system settings": "settings",
@@ -52,7 +62,7 @@ function appName(text) {
 }
 // Keep the initial instructions and first-call correction in sync.
 const openHint =
-  "Use open only for listed app and folder names. It cannot search. For an unlisted app, use a clearly identified icon on the current screen or explain the limitation. Never substitute a different app.";
+  "Use open for listed app and folder names; on Windows it also opens any installed app by its exact Start Menu name. It cannot search. If open cannot find an app, double-click its clearly identified desktop or taskbar icon on the current screen instead of giving up, or explain the limitation if no icon is visible. Never substitute a different app. For a website, use open with its address or name, such as youtube.com, www.google.com or youtube; it opens in the default browser.";
 const shortcutHint =
   "Use press for one key or chord such as down, enter, primary+l or primary+c. Modifiers (primary for Cmd or Ctrl, ctrl, alt, shift, meta) cannot be pressed alone.";
 
@@ -182,7 +192,7 @@ function local(input, language, platform = process.platform) {
   const text = spoken(input);
   // "Open up Safari", "open the calculator app" and "open my pictures folder".
   const open =
-    /^open (?:up )?(?:(?:my|the) )?([a-z ]+?)(?: (app|folder))?$/.exec(text);
+    /^open (?:up )?(?:(?:my|the) )?([a-z0-9 ]+?)(?: (app|folder))?$/.exec(text);
   if (open) {
     const name = appName(open[1]);
     const kind = open[2];
@@ -190,9 +200,20 @@ function local(input, language, platform = process.platform) {
       (kind !== "app" && folders.includes(name)) ||
       (kind !== "folder" &&
         (Object.hasOwn(programs, name) ||
-          (platform === "win32" && windowsApps.includes(name))))
+          (platform === "win32" && isWindowsAppName(name))))
     )
       return { action: "open", text: name };
+  }
+  // "Open youtube", "open youtube.com", "youtube kholo": a website opens
+  // in the default browser. Only a known site name or a real domain
+  // matches, so app names and ordinary requests fall through unchanged.
+  const site =
+    /^open (?:up )?(?:the )?(.+?)(?: (?:website|site))?$/.exec(text) ||
+    /^(.+?) (?:kholo|khol do|kholna|open karo|open kar do)$/.exec(text) ||
+    /^(?:kholo|khol do) (.+)$/.exec(text);
+  if (site) {
+    const url = websiteURL(site[1]) || websiteURL(site[1].replace(/\s+/g, ""));
+    if (url) return { action: "open", text: url };
   }
   const step = shortcut(text, platform);
   if (step) return step;
@@ -320,7 +341,11 @@ const tool = {
               type: "string",
               description:
                 "Literal typing, label, shortcut or app name: " +
-                appNames.join(", "),
+                appNames.join(", ") +
+                (process.platform === "win32"
+                  ? ", or any installed app by its exact Start Menu name"
+                  : "") +
+                "; for open, a website address or name such as youtube.com or youtube also works",
             },
             dy: {
               type: "integer",
@@ -431,9 +456,20 @@ function validate(steps) {
       throw Error("Invalid text");
     if (a === "open") {
       const name = appName(s.text);
-      if (!appNames.includes(name))
-        throw new UnsupportedCommand("Unsupported app", openHint);
-      s.text = name;
+      if (
+        appNames.includes(name) ||
+        (process.platform === "win32" && isWindowsAppName(name))
+      )
+        s.text = name;
+      else {
+        // A website address or known site name opens in the default
+        // browser. Anything else is still an unsupported app.
+        const url =
+          websiteURL(s.text.trim()) ||
+          websiteURL(s.text.trim().replace(/\s+/g, ""));
+        if (!url) throw new UnsupportedCommand("Unsupported app", openHint);
+        s.text = url;
+      }
     }
     if (a === "press") {
       s.text = normalizeShortcut(s.text);
