@@ -169,6 +169,7 @@ const {
 } = require("./input-guard");
 const { idleSince } = require("./idle");
 const { saveTask, loadTask, clearTask } = require("./task-store");
+const { isRecoverable, AutoResume } = require("./auto-resume");
 const { x11Idle } = require("./x11-idle");
 const { language, translate } = require("./i18n");
 // By default, each address of a server gets a quarter of a second to answer. On
@@ -331,6 +332,41 @@ const paused = (message) => ({
   left: { label: tr("Stop"), act: "dismiss" },
   right: { label: tr("Carry on"), act: "carry" },
 });
+// Recoverable pauses carry on by themselves: the person should not have
+// to press Carry on because a window shifted or a screen was slow. This
+// never replays a click or typing; it asks again from a fresh screenshot
+// with the saved task, exactly as Carry on does. Stop, a new command or
+// taking control cancels the wait, and repeated pauses with no progress
+// fall back to the Paused sheet.
+const autoResume = new AutoResume();
+let autoResumeTimer;
+function cancelAutoResume() {
+  clearTimeout(autoResumeTimer);
+  autoResumeTimer = undefined;
+}
+function scheduleAutoResume(original) {
+  if (
+    waylandOnly ||
+    lesson ||
+    !request ||
+    request.number !== undefined ||
+    request.inspect ||
+    !isRecoverable(original)
+  )
+    return false;
+  const delay = autoResume.notePause({ acted });
+  if (delay === null) return false;
+  cancelAutoResume();
+  const task = request.text;
+  autoResumeTimer = setTimeout(() => {
+    autoResumeTimer = undefined;
+    // Anything the person did meanwhile wins: a new task, Stop, or a
+    // request already running means this resume is stale.
+    if (busy || request?.text !== task) return;
+    carryOn("carry");
+  }, delay);
+  return true;
+}
 function problem(message) {
   const original = originals.get(message) || message;
   if (original === lostWindow || original === unsupported) {
@@ -369,7 +405,24 @@ function problem(message) {
     });
   if (original.startsWith("Paused · ") || original === "Cancelled") {
     noteProgress("Paused: " + original.replace(/^Paused · /, ""));
+    // Show the pause, but carry on by itself in a moment. Pressing Stop
+    // or Carry on first cancels the wait and does what was pressed.
+    scheduleAutoResume(original);
     return end("notice", paused(tr(message)));
+  }
+  // Round limit or a dropped connection: same automatic carry-on,
+  // instead of a trouble sheet the person has to act on.
+  if (isRecoverable(original) && scheduleAutoResume(original)) {
+    noteProgress("Paused: " + original);
+    // Never show raw provider text; the sheet only needs to say it paused.
+    return end(
+      "notice",
+      paused(
+        original.startsWith("Paused")
+          ? tr(message)
+          : tr("Paused. Ask to continue."),
+      ),
+    );
   }
   end(
     "notice",
@@ -1884,6 +1937,7 @@ async function followedStep(action, { hand, atApp }) {
   return false;
 }
 function cancel({ keepWarm = true } = {}) {
+  cancelAutoResume();
   clearThinkingBar();
   browser.cancel();
   // Words can interrupt before we know the whole command.
@@ -1896,7 +1950,12 @@ function cancel({ keepWarm = true } = {}) {
   if (!numbers.active) clearOverlay();
 }
 function stop(message = "") {
-  if (!message) clearTask(taskPath);
+  if (!message) {
+    // An explicit Stop also forgets the task and any automatic carry-on.
+    cancelAutoResume();
+    autoResume.reset();
+    clearTask(taskPath);
+  }
   const blocked = message && guard.blocked && guard.reason;
   windowOnly.clear();
   candidate = undefined;
@@ -1949,6 +2008,9 @@ function finish(message, kind = "done") {
       guard.lost && !here
         ? paused(tr("Paused · The target changed. Ask again."))
         : unsure(tr, guard.reason, !here);
+    // Carry on by itself from a fresh screenshot; Stop still stops.
+    if (guard.lost && !here)
+      scheduleAutoResume("Paused · The target changed. Ask again.");
   } else if (guard.unverifiedLaunch) {
     kind = "note";
     message = tr("Did that work?");
@@ -1976,7 +2038,10 @@ function finish(message, kind = "done") {
   voiceHandoff = undefined;
   placed = undefined;
   busy = false;
-  if (kind === "done" || kind === "reply") clearTask(taskPath);
+  if (kind === "done" || kind === "reply") {
+    clearTask(taskPath);
+    autoResume.reset();
+  }
   if (holding === "interrupted") holding = "clicked";
   end(kind, message);
   ui("busy", false);
@@ -3882,6 +3947,8 @@ ipcMain.on("command", (event, input, editor) => {
     }
     return runBrowser(command);
   }
+  // A newly typed request is a new task, not a continuation.
+  autoResume.reset();
   rememberRequest(input);
   return run(input, request.number);
 });
@@ -3890,6 +3957,14 @@ let confirmUpdate;
 let updateSequence = 0;
 ipcMain.on("next", (event, act, updateRequest) => {
   if (event.sender !== bar?.webContents || typeof act !== "string") return;
+  if (act === "dismiss" && autoResumeTimer) {
+    // Stop pressed while an automatic carry-on was waiting: stop means
+    // stop, and the saved task is forgotten like any explicit Stop.
+    cancelAutoResume();
+    autoResume.reset();
+    clearTask(taskPath);
+    return;
+  }
   if (act === "update" || act === "dismiss") {
     if (updateRequest !== updateSequence) return;
     const answer = confirmUpdate;
@@ -3923,6 +3998,13 @@ ipcMain.on("next", (event, act, updateRequest) => {
   if (act.startsWith("setup:")) return setup.open(act.slice(6));
   if (act === "listen") return ui("listen");
   if (act !== "retry" && act !== "carry") return;
+  return carryOn(act);
+});
+// Carry on, whether pressed or automatic after a recoverable pause.
+// Either way it looks at a fresh screenshot first and never replays the
+// step that paused.
+function carryOn(act) {
+  cancelAutoResume();
   // A stale retry for a local lesson must not reopen the microphone.
   if (lesson) return;
   // The in-memory request can be gone (restart, reconnect, an earlier
@@ -3970,7 +4052,7 @@ ipcMain.on("next", (event, act, updateRequest) => {
             : ""),
     number,
   );
-});
+}
 async function run(input, command) {
   if (desktopCommand(input))
     return end("note", tr("Type computer commands in the bar."));
