@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   build:
-    name: Windows installer
+    name: Windows app zip
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -20,12 +20,12 @@ jobs:
           cache: npm
       - run: node scripts/check-lockfile.js
       - run: npm ci --ignore-scripts
-      - name: Build the Windows installer (unsigned)
-        run: npm run dist -- --publish never
+      - name: Build the Windows app (zip, unsigned)
+        run: npm run servers && npx electron-builder --win zip --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Zain-Opensky-Windows
-          path: dist/*.exe
+          path: dist/*.zip
           if-no-files-found: error
