@@ -126,7 +126,7 @@ An AI has one tool, called `desktop`, and these are the only things it can do wi
 
 | Action | What it does | Limits |
 | --- | --- | --- |
-| `open` | Opens an app or one of five folders | Only names on [the list](app/commands.js). Nothing else can be started |
+| `open` | Opens an app, one of five folders, or a website in the default browser | App and folder names on [the list](app/commands.js), installed Windows apps by exact Start Menu name, or a website address or known site name such as `youtube.com` or `youtube`. Nothing else can be started |
 | `move` | Points the mouse somewhere, for menus that open on hover | Inside the shared screen |
 | `click`, `double_click`, `right_click` | Clicks | Inside the shared screen |
 | `scroll` | Scrolls up or down | An integer from −3,000 to 3,000. Positive scrolls down. An invalid amount stops the whole batch before the first action. |
@@ -467,7 +467,7 @@ Opensky understands many short requests by itself. They run at once, don’t nee
 
 | For | Try |
 | --- | --- |
-| Apps and folders | `open calculator`, `open browser`, `open downloads` |
+| Apps, folders and websites | `open calculator`, `open browser`, `open downloads`, `open youtube`, `youtube kholo` |
 | Moving around | `scroll down`, `a little more`, `scroll to the top`, `switch apps` |
 | Browsers | `new tab`, `next tab`, `find on page`, `zoom in`, `go back` |
 | Text | `select all`, `copy selection`, `bold the selection`, `type Hello` |
@@ -488,7 +488,7 @@ Opensky understands many short requests by itself. They run at once, don’t nee
 | **CMD-3** | Built-in commands that you say or type run without a question, because you asked for exactly that. |
 | **CMD-4** | What comes after `type` is typed as it is, even if it looks like a command. |
 | **CMD-5** | “A little more” only works within 15 seconds of scrolling, and it scrolls the same way. |
-| **CMD-6** | `open` only starts apps on a fixed list. Opensky never searches for a program by a name it was given. For an unlisted app, the AI can use a clearly identified icon on the screen or explain the limit. On Windows, `open chrome` checks Chrome’s standard system folders first, then the current user’s installation. A local launch says **Done** only if Opensky can identify the requested app in front. Otherwise it asks **Did that work?** without taking a picture or trying again. |
+| **CMD-6** | `open` only starts apps on a fixed list, plus on Windows any installed app whose exact name matches a Start Menu shortcut in the user or common Programs folder. Opensky never searches PATH or the disk for a program by a name it was given, and never launches scripts, documents or executables from Desktop or Downloads; uninstaller and Startup shortcuts never launch. If no shortcut matches, the AI double-clicks the app’s clearly identified desktop or taskbar icon instead of giving up, or explains the limit if no icon is visible. On Windows, the fixed list includes common apps such as CapCut, WPS Office and VLC at their standard fixed locations; `open chrome` checks Chrome’s standard system folders first, then the current user’s installation. `open` also opens a website by address or known name (`youtube.com`, `www.google.com`, `youtube`) in the default browser; plain `http://` is upgraded to `https://` except on this computer, and addresses with credentials or other schemes such as `file:` never open. A local launch says **Done** only if Opensky can identify the requested app in front. Otherwise it asks **Did that work?** without taking a picture or trying again. |
 | **CMD-7** | “Press Command A” and “Press Command+A” mean the same local shortcut. A shortcut must end with exactly one key, which can have a name like “Page Down”. |
 | **CMD-8** | Sentence endings such as 。, ！ and ？ work on complete commands. A period that names a key, as in `press primary+.`, stays part of the shortcut. In Chinese, “往上滑” and “往下滑” scroll up and down locally. Spanish “Desplázate hacia abajo” and “Desplázate hacia arriba” stay local when Whisper writes the verb as “desplazate” or “desplásate”. Only complete commands match. |
 
@@ -504,12 +504,12 @@ Opensky understands many short requests by itself. They run at once, don’t nee
 
 ## Separate browser window
 
-Type `open browser https://example.org/` to open a site in its own window. Type `close browser` or close the window to clear its session. The shorter `open browser` still launches your usual browser. A site can act on what you enter immediately. Keep private links, passwords and payment information out of these commands. [Examples and limitations](docs/browser.md)
+Type `open browser https://example.org/` to open a site in its own window. A bare domain or known name works too, such as `open browser youtube.com` or `open browser youtube`, and plain `http://` is upgraded to `https://`. Type `close browser` or close the window to clear its session. The shorter `open browser` still launches your usual browser. A site can act on what you enter immediately. Keep private links, passwords and payment information out of these commands. [Examples and limitations](docs/browser.md)
 
 | Rule | What must stay true |
 | --- | --- |
 | **WEB-1** | Only the bar accepts these typed commands. They end any live session and stay out of model requests and retries. The website receives the visit and any information you submit. |
-| **WEB-2** | One HTTPS origin per temporary session. The window has no access to your regular profile, desktop input, app bridge, downloads or new windows. |
+| **WEB-2** | One origin per temporary session, HTTPS except a site on this computer. Navigation never leaves that exact origin, including by downgrading to http. The window has no access to your regular profile, desktop input, app bridge, downloads or new windows. |
 | **WEB-3** | Each click, field replacement or drop-down choice needs one visible, stable, enabled control and fresh approval by hand. Show the site, control, any named group and a preview or exact words. Recheck the same page, dialog, group, control and option before acting. Refusal, takeover or a changed target ends the attempt. |
 | **WEB-4** | Stop cancels pending work. It leaves the page open. Neither the pointer nor the system keyboard is needed to perform the action. A site may ignore it or execute its own code. |
 | **WEB-5** | Wait up to 1.5 seconds for readiness without acting. A named row or group must be unique. Stay inside the active modal dialog. Check selections, checkboxes, radio buttons and reported expansion changes locally. Tell the person if the result is unclear. Never repeat an action automatically. |
