@@ -2,7 +2,11 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { local, validate, tool } = require("../app/commands");
-const { openWindowsApp } = require("../app/windows-apps");
+const {
+  openWindowsApp,
+  resolveStartMenuShortcut,
+  isWindowsAppName,
+} = require("../app/windows-apps");
 
 test("only Windows advertises and accepts these installed apps", () => {
   const names =
@@ -17,6 +21,19 @@ test("only Windows advertises and accepts these installed apps", () => {
     ["Microsoft Teams", "teams"],
     ["VS Code", "vscode"],
     ["Visual Studio Code", "vscode"],
+    ["CapCut", "capcut"],
+    ["WPS Office", "wps"],
+    ["WPS PDF", "wps"],
+    ["VLC", "vlc"],
+    ["VLC media player", "vlc"],
+    ["Firefox", "firefox"],
+    ["PowerPoint", "powerpoint"],
+    ["Outlook", "outlook"],
+    ["Telegram", "telegram"],
+    ["Netflix", "netflix"],
+    ["UltraViewer", "ultraviewer"],
+    ["Planet VPN", "planetvpn"],
+    ["3uTools", "3utools"],
   ]) {
     const input = "Open up my " + label + " app";
     const step = { action: "open", text: name };
@@ -50,7 +67,7 @@ test("paths, extra arguments and Store IDs cannot become launch commands", async
     );
     await assert.rejects(
       openWindowsApp(text, { run: assert.fail }),
-      /Unsupported app/,
+      /Unsupported app|was not found in the Start Menu/,
     );
   }
 });
@@ -136,6 +153,12 @@ test("Edge, Office and VS Code use fixed executable paths with no arguments", as
     ],
     ["excel", "C:\\Program Files (x86)\\Microsoft Office\\Office16\\EXCEL.EXE"],
     ["vscode", "D:\\Profile\\Programs\\Microsoft VS Code\\Code.exe"],
+    ["capcut", "D:\\Profile\\CapCut\\Apps\\CapCut.exe"],
+    ["wps", "D:\\Profile\\Kingsoft\\WPS Office\\ksolaunch.exe"],
+    ["vlc", "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe"],
+    ["firefox", "C:\\Program Files\\Mozilla Firefox\\firefox.exe"],
+    ["telegram", "D:\\Profile\\Telegram Desktop\\Telegram.exe"],
+    ["3utools", "C:\\Program Files (x86)\\3uTools\\3uTools.exe"],
   ])
     assert.equal(
       await openWindowsApp(name, {
@@ -152,6 +175,7 @@ test("Store apps require registration and launch only by their fixed identifier"
   for (const [name, id] of [
     ["whatsapp", "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"],
     ["teams", "MSTeams_8wekyb3d8bbwe!MSTeams"],
+    ["netflix", "4DF9E0F8.Netflix_mcm4njqhnhss8!NetflixApp"],
   ]) {
     const exists = (path) => path === explorer;
     const app = await openWindowsApp(name, {
@@ -252,3 +276,86 @@ test(
     );
   },
 );
+
+const startEnv = {
+  APPDATA: "D:\\Profile\\AppData\\Roaming",
+  ProgramData: "C:\\ProgramData",
+  SystemRoot: "C:\\Windows",
+  PATH: "C:\\Other",
+};
+const userPrograms =
+  "D:\\Profile\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs";
+const commonPrograms =
+  "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs";
+const shortcutFiles = [
+  userPrograms + "\\CapCut.lnk",
+  commonPrograms + "\\Roblox\\Roblox Studio.lnk",
+  commonPrograms + "\\Some Editor.lnk",
+  userPrograms + "\\Uninstall Some Editor.lnk",
+  userPrograms + "\\Startup\\Some Editor.lnk",
+  "D:\\Profile\\Desktop\\Desktop App.lnk",
+  "D:\\Profile\\Downloads\\evil.exe",
+  userPrograms + "\\notes.txt",
+];
+
+test("any installed app resolves by exact Start Menu shortcut name", () => {
+  for (const [name, label] of [
+    ["roblox studio", "Roblox Studio"],
+    ["RobloxStudio", "Roblox Studio"],
+    ["some editor", "Some Editor"],
+  ]) {
+    const found = resolveStartMenuShortcut(name, {
+      env: startEnv,
+      shortcuts: shortcutFiles,
+    });
+    assert.equal(found.label, label);
+    assert.equal(
+      isWindowsAppName(name, { env: startEnv, shortcuts: shortcutFiles }),
+      true,
+    );
+  }
+});
+
+test("Start Menu resolution rejects paths, scripts, uninstallers and non-matches", () => {
+  for (const name of [
+    "desktop app",
+    "evil",
+    "notes",
+    "uninstall some editor",
+    "some",
+    "editor",
+    "C:\\Apps\\Code.exe",
+    "shell:AppsFolder\\other!App",
+    "some editor /flag",
+    "../some editor",
+    "__proto__",
+  ])
+    assert.equal(
+      resolveStartMenuShortcut(name, {
+        env: startEnv,
+        shortcuts: shortcutFiles,
+      }),
+      null,
+      name,
+    );
+});
+
+test("opening an unlisted app launches only its Start Menu shortcut", async () => {
+  const file = commonPrograms + "\\Roblox\\Roblox Studio.lnk";
+  const app = await openWindowsApp("roblox studio", {
+    env: startEnv,
+    shortcuts: shortcutFiles,
+    exists: () => true,
+    run: launch("C:\\Windows\\explorer.exe", [file]),
+  });
+  assert.equal(app, undefined);
+  await assert.rejects(
+    openWindowsApp("no such app", {
+      env: startEnv,
+      shortcuts: shortcutFiles,
+      exists: () => true,
+      run: assert.fail,
+    }),
+    /was not found in the Start Menu.*desktop or taskbar icon/,
+  );
+});

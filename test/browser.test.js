@@ -2,21 +2,35 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { browserURL, createBrowser } = require("../app/browser");
 
-test("browser accepts explicit HTTPS URLs without credentials", () => {
+test("browser accepts websites by address or name, without credentials", () => {
   assert.equal(
     browserURL("https://EXAMPLE.org/Guide?a=b#topic"),
     "https://example.org/Guide?a=b#topic",
   );
+  // Bare domains, plain http and known site names normalize to https.
+  assert.equal(browserURL("youtube.com"), "https://youtube.com/");
+  assert.equal(
+    browserURL("www.google.com/news"),
+    "https://www.google.com/news",
+  );
+  assert.equal(browserURL("http://example.org/a"), "https://example.org/a");
+  assert.equal(browserURL("youtube"), "https://www.youtube.com/");
+  assert.equal(browserURL("GoogleMaps"), "https://maps.google.com/");
+  // A local server may stay on http.
+  assert.equal(browserURL("http://localhost:3000"), "http://localhost:3000/");
   for (const raw of [
     undefined,
     {},
     "https:example.org",
-    "http://example.org",
     "https://name:private@example.org",
     "https://@example.org",
     "data:text/html,hi",
     "file:///tmp/example",
     "javascript:alert(1)",
+    "capcut",
+    "notes.txt",
+    "//example.org",
+    "example.org@evil.test",
     "https://example.org/\nnext",
     "https://example.org\\@evil.test",
     "https://example.org/ remove",

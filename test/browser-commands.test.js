@@ -6,6 +6,7 @@ const {
   browserProposal,
 } = require("../app/browser-commands");
 const { question } = require("../app/controls/question");
+const { local } = require("../app/commands");
 const { translate } = require("../app/i18n");
 
 test("browser commands keep the older app launcher and unrelated requests intact", () => {
@@ -40,7 +41,6 @@ test("browser commands keep the older app launcher and unrelated requests intact
 test("invalid browser requests never fall through or echo private details", () => {
   for (const input of [
     "open browser file:///test",
-    "open browser http://example.org",
     "please open browser https://invalid@invalid.example",
     "browser click",
     "browser in Travel click Edit",
@@ -167,4 +167,40 @@ test("browser questions identify the site, a replacement, and risky controls wit
       assert.ok((result.title + result.details).includes(name));
     }
   }
+});
+
+test("websites open by name or bare domain, in either phrasing", () => {
+  // The separate window accepts names and bare domains too.
+  assert.deepEqual(browserCommand("open browser youtube"), {
+    action: "open",
+    url: "https://www.youtube.com/",
+  });
+  assert.deepEqual(browserCommand("open browser youtube.com"), {
+    action: "open",
+    url: "https://youtube.com/",
+  });
+  assert.deepEqual(browserCommand("open browser http://example.org"), {
+    action: "open",
+    url: "https://example.org/",
+  });
+  // Natural phrasing opens the default browser through the open command.
+  for (const [phrase, url] of [
+    ["open youtube", "https://www.youtube.com/"],
+    ["youtube kholo", "https://www.youtube.com/"],
+    ["youtube.com khol do", "https://youtube.com/"],
+    ["open www.google.com", "https://www.google.com/"],
+    ["open google maps", "https://maps.google.com/"],
+    ["kholo daraz", "https://www.daraz.pk/"],
+  ])
+    assert.deepEqual(local(phrase), { action: "open", text: url }, phrase);
+  // App names are not hijacked as websites.
+  assert.equal(browserCommand("open youtube"), undefined);
+  assert.equal(local("open capcut"), undefined);
+  // Refused addresses stay local and never reach a model.
+  for (const phrase of [
+    "open file:///test",
+    "open javascript:alert(1)",
+    "open https://user:pass@example.org",
+  ])
+    assert.deepEqual(browserCommand(phrase), { action: "invalid" }, phrase);
 });

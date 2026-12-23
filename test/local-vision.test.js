@@ -298,7 +298,7 @@ test("LocalVision gives the model one retry when Opensky rejects its steps", asy
   const replies = [
     {
       answer: "",
-      steps: [{ action: "open", effect: "none", text: "YouTube" }],
+      steps: [{ action: "open", effect: "none", text: "UnlistedApp" }],
     },
     { answer: "", steps: [{ action: "open", effect: "none", text: "Safari" }] },
     { answer: "Opened", steps: [] },
@@ -344,7 +344,7 @@ test("LocalVision stops after a second rejected batch without acting", async () 
         message: {
           content: JSON.stringify({
             answer: "",
-            steps: [{ action: "open", effect: "none", text: "YouTube" }],
+            steps: [{ action: "open", effect: "none", text: "UnlistedApp" }],
           }),
         },
       });
