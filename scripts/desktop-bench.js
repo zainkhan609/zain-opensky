@@ -93,7 +93,7 @@ function desktop(app, name) {
     read: () => app.frame(),
     patchMatches: (a, b) => a === b,
     delay: async () => {},
-    reviewMode: () => "never",
+    reviewMode: () => "all",
     async approve({ item, step }) {
       const id = step.action === "type" ? "type" : item?.target.control.id;
       reviews.push(id);
