@@ -359,3 +359,49 @@ test("opening an unlisted app launches only its Start Menu shortcut", async () =
     /was not found in the Start Menu.*desktop or taskbar icon/,
   );
 });
+
+test("CapCut opens from spoken English and Roman Urdu variants", () => {
+  for (const spoken of [
+    "CapCut kholo",
+    "capcut kholo",
+    "cap cut kholo",
+    "kholo CapCut",
+    "CapCut open karo",
+    "open CapCut",
+    "open cap cut",
+    "open CapCut desktop",
+  ])
+    assert.deepEqual(
+      local(spoken, "en", "win32"),
+      { action: "open", text: "capcut" },
+      spoken,
+    );
+});
+
+test("CapCut in a versioned Apps subfolder opens the newest version", async () => {
+  const newest = "D:\\Profile\\CapCut\\Apps\\6.10.0\\CapCut.exe";
+  const older = "D:\\Profile\\CapCut\\Apps\\6.5.0\\CapCut.exe";
+  const app = await openWindowsApp("capcut", {
+    env,
+    exists: (file) => file === newest || file === older,
+    list: (dir) => {
+      assert.match(dir, /CapCut\\Apps$/);
+      return [{ name: "6.5.0" }, { name: "6.10.0" }, { name: "not-a-version" }];
+    },
+    run: launch(newest),
+  });
+  assert.equal(app, "CapCut.exe");
+});
+
+test("a listed app missing from fixed paths falls back to its Start Menu shortcut", async () => {
+  const file = userPrograms + "\\CapCut.lnk";
+  const app = await openWindowsApp("capcut", {
+    env: { ...env, ...startEnv },
+    shortcuts: shortcutFiles,
+    exists: (candidate) =>
+      candidate === file || candidate === "C:\\Windows\\explorer.exe",
+    list: () => [],
+    run: launch("C:\\Windows\\explorer.exe", [file]),
+  });
+  assert.equal(app, undefined);
+});
