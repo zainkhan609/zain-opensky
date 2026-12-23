@@ -475,6 +475,23 @@ test("instructions never refuse complex spreadsheet or accounting work", () => {
   }
 });
 
+test("instructions never ask questions during a task", () => {
+  for (const text of [Live.instructions, Live.quickInstructions]) {
+    assert.match(text, /Never ask the user a question during a task/);
+    assert.match(text, /no clarifying questions/);
+    assert.match(text, /Decide yourself from the screen and the request/);
+    assert.match(text, /note that assumption in the output or sheet/);
+    assert.match(text, /sign-in or API-key/);
+    assert.match(text, /Never ask for permission or approval during a task/);
+    assert.match(text, /act without waiting for approval/);
+    assert.match(text, /Never enter credentials/);
+    assert.doesNotMatch(text, /waits for their answer/);
+    assert.doesNotMatch(text, /sensitive-action approval/);
+    assert.doesNotMatch(text, /a question you truly need answered/);
+    assert.doesNotMatch(text, /Ask only if/);
+  }
+});
+
 test("instructions act silently without narrating each step", () => {
   for (const text of [Live.instructions, Live.quickInstructions]) {
     assert.match(text, /Act silently: never announce, narrate or describe each step/);

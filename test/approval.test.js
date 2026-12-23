@@ -400,7 +400,7 @@ test("the guard asks only for what could cost something", async () => {
   assert(asked[0].hand);
 });
 
-test("a numbered choice and a saved workflow still ask every time", async () => {
+test("a numbered choice and a saved workflow ask unless never ask", async () => {
   const { guard, asked } = setup({});
   guard.observation = {
     frame: "frame",
@@ -424,6 +424,13 @@ test("a numbered choice and a saved workflow still ask every time", async () => 
     requireReview: true,
   });
   assert.equal(saved.asked.length, 1);
+  const never = setup({ mode: "never" });
+  never.guard.observation = guard.observation;
+  await never.guard.before({ ...middle }, async () => {});
+  await never.guard.before({ ...middle }, async () => {}, {
+    requireReview: true,
+  });
+  assert.equal(never.asked.length, 0);
 });
 
 test("an answer about one app isn’t used in another", async () => {
@@ -568,7 +575,7 @@ test("speech can't allow a numbered or saved step that pays, deletes or runs", a
     [chat, true],
     [terminal, false],
   ]) {
-    const { guard, asked } = setup({ front: () => app, mode: "never" });
+    const { guard, asked } = setup({ front: () => app, mode: "matters" });
     await guard.observe("frame");
     await guard.before(press("enter"), async () => {}, { requireReview: true });
     assert.equal(heard(asked[0]), allowed, app.name);

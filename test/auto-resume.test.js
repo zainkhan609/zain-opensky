@@ -1,6 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isRecoverable, AutoResume } = require("../app/auto-resume");
+const {
+  isRecoverable,
+  asksInsteadOfActing,
+  AutoResume,
+} = require("../app/auto-resume");
 const { modelSteps, maxSteps } = require("../app/commands");
 
 // Classification table from auditing every error/pause message in
@@ -187,4 +191,43 @@ test("reset forgets earlier attempts", () => {
   policy.notePause();
   policy.reset();
   assert.equal(policy.notePause(), 800);
+});
+
+test("a model question instead of acting resumes instead of showing", () => {
+  for (const message of [
+    "Which sheet should I use?",
+    "Should I continue with the next question?",
+    "Please confirm which account to use.",
+    "Tell me which file to open.",
+    "Kya main agla sawal karun?",
+  ])
+    assert.equal(asksInsteadOfActing(message), true, message);
+  // Mid-task, any question ending the turn is an interruption.
+  assert.equal(
+    asksInsteadOfActing("The first table is in. Want the totals too?", {
+      acted: true,
+    }),
+    true,
+  );
+});
+
+test("answers and safety questions still reach the person", () => {
+  for (const message of [
+    "Done",
+    "The total is 73,790. The question asked for netting, so I netted it.",
+    "Should I delete this file?",
+    "Shall I pay this invoice?",
+    "Please sign in first, then I can continue.",
+    "What is your API key?",
+  ])
+    assert.equal(
+      asksInsteadOfActing(message, { acted: true }),
+      false,
+      message,
+    );
+  // Before any action, an answer containing a question mark is shown.
+  assert.equal(
+    asksInsteadOfActing("The paper asks: what is netting? It means offsetting."),
+    false,
+  );
 });

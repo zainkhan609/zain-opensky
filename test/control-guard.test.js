@@ -291,18 +291,20 @@ test("an approval applies once to the original target and cannot come from model
     assert(needsReview(step));
   assert(!needsReview({ action: "scroll", dy: 100 }));
 });
-test("action approval level is saved and never loosens by itself", () => {
+test("action approval defaults to never ask and a chosen level is saved", () => {
   const prefs = { provider: "chatgpt", model: "vision", preferences: "" };
-  assert.equal(saveConfig({}, prefs, {}, {}).reviewMode, "matters");
-  // Earlier versions offered “clicks”, or saved nothing. Both now ask only
-  // when it matters.
-  assert.equal(reviewLevel({ onboarded: true }), "matters");
-  assert.equal(reviewLevel({ reviewMode: "clicks" }), "matters");
+  assert.equal(saveConfig({}, prefs, {}, {}).reviewMode, "never");
+  // Earlier versions offered “clicks”, or saved nothing. Both now use this
+  // fork’s owner-chosen “Never ask” default.
+  assert.equal(reviewLevel({}), "never");
+  assert.equal(reviewLevel({ onboarded: true }), "never");
+  assert.equal(reviewLevel({ reviewMode: "clicks" }), "never");
+  assert.equal(reviewLevel({ reviewMode: "matters" }), "matters");
   assert.equal(reviewLevel({ reviewMode: "all" }), "all");
   assert.equal(reviewLevel({ reviewMode: "never" }), "never");
   assert.equal(
     saveConfig({ onboarded: true }, prefs, {}, {}).reviewMode,
-    "matters",
+    "never",
   );
   for (const mode of reviewModes)
     assert.equal(
@@ -320,7 +322,7 @@ test("an update asks less only once, and never overrides a later choice", () => 
   // 0.8.0 saved “all” for everyone, so it isn't known to be a choice.
   const old = { reviewMode: "all", provider: "chatgpt" };
   const updated = askLess(old);
-  assert.deepEqual(updated, { ...old, reviewMode: "matters", asksLess: false });
+  assert.deepEqual(updated, { ...old, reviewMode: "never", asksLess: false });
   assert.equal(askLess(updated), updated);
   // Choosing every click again stays, through restarts and a new AI.
   const chosen = setOption(updated, "reviewMode", "all");
@@ -336,7 +338,7 @@ test("an update asks less only once, and never overrides a later choice", () => 
     assert.equal(askLess(config), config);
   }
 });
-test("a new connection or custom API root resets action approval", () => {
+test("a new connection or custom API root keeps action approval", () => {
   const storage = {
     isEncryptionAvailable: () => true,
     encryptString: (text) => Buffer.from(text),
@@ -363,7 +365,7 @@ test("a new connection or custom API root resets action approval", () => {
     reviewMode: "never",
   };
   saved = saveConfig(saved, custom, storage, {});
-  assert.equal(saved.reviewMode, "matters");
+  assert.equal(saved.reviewMode, "never");
   saved = saveConfig(saved, { ...custom, reviewMode: "never" }, storage, {});
   assert.equal(saved.reviewMode, "never");
   assert.equal(
@@ -376,13 +378,13 @@ test("a new connection or custom API root resets action approval", () => {
     storage,
     {},
   );
-  assert.equal(saved.reviewMode, "matters");
+  assert.equal(saved.reviewMode, "never");
   saved = saveConfig(saved, { ...chatgpt, reviewMode: "never" }, storage, {});
-  assert.equal(saved.reviewMode, "matters");
+  assert.equal(saved.reviewMode, "never");
   saved = saveConfig(saved, { ...chatgpt, reviewMode: "never" }, storage, {});
   assert.equal(saved.reviewMode, "never");
   saved = saveConfig(saved, custom, storage, {});
-  assert.equal(saved.reviewMode, "matters");
+  assert.equal(saved.reviewMode, "never");
   // Moving to another AI never turns off questions someone asked for.
   saved = saveConfig(saved, { ...chatgpt, reviewMode: "all" }, storage, {});
   assert.equal(saved.reviewMode, "all");
@@ -416,7 +418,7 @@ test("action approval levels ask for the selected subset of actions", async () =
     assert(events.includes("ask"));
   }
 });
-test("reducing model prompts never waives sensitive workflow approvals", async () => {
+test("never ask waives sensitive workflow approvals", async () => {
   for (const step of [
     click,
     { action: "press", text: "enter" },
@@ -429,12 +431,8 @@ test("reducing model prompts never waives sensitive workflow approvals", async (
       allow: false,
     });
     await guard.observe("before");
-    await assert.rejects(
-      guard.before(step, noop, { requireReview: true }),
-      /cancelled/,
-    );
-    assert(events.includes("ask"));
-    assert(!events.includes("press"));
+    await guard.before(step, noop, { requireReview: true });
+    assert(!events.includes("ask"));
   }
 });
 

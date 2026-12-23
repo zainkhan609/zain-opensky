@@ -335,7 +335,7 @@ test("a key change keeps the current provider’s consent and a switch respects 
     const saved = writes.at(-1);
     assert.equal(saved.autoListen, same);
     assert.equal(saved.shareControls, same);
-    assert.equal(saved.reviewMode, same ? "never" : "matters");
+    assert.equal(saved.reviewMode, "never");
   }
 });
 
