@@ -19,6 +19,7 @@ const {
   InvalidEffect,
   UnsupportedCommand,
   usesReference,
+  droppedNote,
 } = require("./commands");
 const { View, desktopTool } = require("./zoom");
 const { complete } = require("./complete");
@@ -488,6 +489,7 @@ class Subscription {
           type: "inputText",
           text: [
             result || "Executed",
+            droppedNote(next.steps),
             prompt,
             repeatForWait &&
               "The screen stayed the same while waiting. Use the attached image.",

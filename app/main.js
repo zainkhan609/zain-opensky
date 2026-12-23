@@ -53,7 +53,13 @@ const {
   spokenStop,
   whisperLanguage,
 } = require("./languages");
-const { LocalCommands, folders, programs, validate } = require("./commands");
+const {
+  LocalCommands,
+  folders,
+  programs,
+  validate,
+  droppedNote,
+} = require("./commands");
 const { windowsApps, openWindowsApp } = require("./windows-apps");
 const Live = require("./realtime");
 const { Gemini } = require("./gemini");
@@ -375,9 +381,27 @@ function scheduleAutoResume(original) {
 }
 function problem(message) {
   const original = originals.get(message) || message;
-  if (original === lostWindow || original === unsupported) {
+  if (original === unsupported) {
+    // One-window mode refused this step, but the task can still go on
+    // with typing, navigation keys and verified buttons: resume by
+    // itself and let the model choose a supported step from a fresh
+    // screen, instead of dead-ending on a note.
+    if (scheduleAutoResume(original)) {
+      noteProgress(
+        "Paused: " +
+          original +
+          " Use only typing, navigation keys and verified buttons.",
+      );
+      return end("notice", paused(tr("Paused. Ask to continue.")));
+    }
     request = undefined;
     return end("note", tr(original));
+  }
+  if (original === lostWindow) {
+    // Only the person can focus the window again, so this never
+    // resumes by itself — but keep the task, so Carry on still works
+    // once they have, instead of forgetting it.
+    return end("notice", paused(tr(original)));
   }
   if (original === "Action cancelled") {
     if (!answered || answered.why === "stop") return;
@@ -385,7 +409,14 @@ function problem(message) {
   }
   if (original === "Paused · You took control")
     return end("paused", tr("Paused. You took over."));
-  if (original === needsFocus && multiple())
+  if (original === needsFocus && multiple()) {
+    // Try carrying on by itself first (a fresh screen may already
+    // show the right window focused); only if that is not possible
+    // does it ask the person to click the window.
+    if (scheduleAutoResume(original)) {
+      noteProgress("Paused: " + original.replace(/^Paused · /, ""));
+      return end("notice", paused(tr(message)));
+    }
     return end(
       "notice",
       paused(
@@ -398,6 +429,7 @@ function problem(message) {
             ),
       ),
     );
+  }
   // There is nothing to carry on, set up or switch to in local-only mode.
   if (waylandOnly)
     return end("notice", {
@@ -410,14 +442,18 @@ function problem(message) {
       right: { label: tr("OK"), act: "dismiss" },
     });
   if (original.startsWith("Paused · ") || original === "Cancelled") {
-    noteProgress("Paused: " + original.replace(/^Paused · /, ""));
     // Show the pause, but carry on by itself in a moment. Pressing Stop
     // or Carry on first cancels the wait and does what was pressed.
+    // Schedule first, so a task restored from disk gets the note too.
     scheduleAutoResume(original);
+    noteProgress("Paused: " + original.replace(/^Paused · /, ""));
     return end("notice", paused(tr(message)));
   }
-  // Round limit or a dropped connection: same automatic carry-on,
-  // instead of a trouble sheet the person has to act on.
+  // Every other recoverable error — validation, model/tool format,
+  // timeout, dropped connection, round limit, unsupported app — gets
+  // the same automatic carry-on, instead of a trouble sheet the
+  // person has to act on. Only needs-person errors (see
+  // auto-resume.js) and a reached cap fall through to the sheet.
   if (isRecoverable(original) && scheduleAutoResume(original)) {
     noteProgress("Paused: " + original);
     // Never show raw provider text; the sheet only needs to say it paused.
@@ -1987,26 +2023,33 @@ function stop(message = "") {
   presence?.setToolTip("Opensky");
   globalShortcut.unregister("Escape");
   ui("reset");
-  if (blocked === "scroll") {
-    // Repeated unconfirmed scrolls stopped the batch, but the task is
-    // not lost: carry on by itself from a fresh screenshot with the
-    // saved task, without replaying the scroll. Only when the
-    // auto-resume cap is reached does it fall back to the sheet.
-    const resumed = scheduleAutoResume(
-      "I couldn’t confirm the scroll. Check whether you reached the edge or move the pointer over the list.",
-    );
+  if (blocked) {
+    // An unconfirmed action (scroll, type, press, click, open, state)
+    // stopped the batch, but the task is not lost: carry on by itself
+    // from a fresh screenshot with the saved task and progress notes,
+    // without replaying the unconfirmed step. Only when the
+    // auto-resume cap is reached (or it was a local/numbered command)
+    // does it fall back to the inspect sheet.
+    const resumed =
+      !lesson &&
+      !ranHere(request) &&
+      scheduleAutoResume(
+        "Paused · An action (" + blocked + ") could not be confirmed.",
+      );
     if (resumed) {
       noteProgress(
-        "Paused: a scroll could not be confirmed. Look at the screen first; do not repeat the same scroll blindly.",
+        "Paused: a " +
+          blocked +
+          " action could not be confirmed. Look at the screen first; do not repeat it blindly.",
       );
       end("notice", unsure(tr, blocked, true));
+    } else if (lesson || ranHere(request)) {
+      request = null;
+      end("notice", unsure(tr, blocked, false));
     } else {
       if (request) request.inspect = true;
       end("notice", unsure(tr, blocked, !!request));
     }
-  } else if (blocked) {
-    request = null;
-    end("notice", unsure(tr, blocked, false));
   } else if (message) problem(message);
 }
 function listeningTip() {
@@ -2024,22 +2067,25 @@ function finish(message, kind = "done") {
     // It held the rest back, because the keys would have gone somewhere else.
     const here =
       lesson || request === null || (!request && voice) || ranHere(request);
-    // An unconfirmed scroll is recoverable: carry on by itself from a
-    // fresh screenshot with the saved task, without replaying the
-    // scroll. Other unconfirmed actions (type, press, click) stay
-    // inspect-only, so nothing is typed or clicked twice. A spoken
+    // Every unconfirmed action (scroll, type, press, click, open,
+    // state) is recoverable: carry on by itself from a fresh
+    // screenshot with the saved task and progress notes, without
+    // replaying the unconfirmed step — the model looks first and
+    // decides, so nothing is typed or clicked twice blindly. A spoken
     // task whose in-memory request was cleared is restored from disk
     // by scheduleAutoResume, so it must not dead-end on OK either.
-    const scroll =
-      guard.reason === "scroll" && !lesson && !ranHere(request);
+    // Only a local/numbered command, a lesson, or the reached cap
+    // falls back to the inspect-only sheet.
     let resumed = false;
-    if (scroll && !guard.lost) {
+    if (!lesson && !ranHere(request) && !guard.lost) {
       resumed = scheduleAutoResume(
-        "I couldn’t confirm the scroll. Check whether you reached the edge or move the pointer over the list.",
+        "Paused · An action (" + guard.reason + ") could not be confirmed.",
       );
       if (resumed)
         noteProgress(
-          "Paused: a scroll could not be confirmed. Look at the screen first; do not repeat the same scroll blindly.",
+          "Paused: a " +
+            guard.reason +
+            " action could not be confirmed. Look at the screen first; do not repeat it blindly.",
         );
     }
     if (here && !resumed) request = null;
@@ -2053,8 +2099,23 @@ function finish(message, kind = "done") {
     if (guard.lost && !here)
       scheduleAutoResume("Paused · The target changed. Ask again.");
   } else if (guard.unverifiedLaunch) {
-    kind = "note";
-    message = tr("Did that work?");
+    // The app may have opened behind another window. Carry on by
+    // itself from a fresh screenshot instead of asking "Did that
+    // work?" and stopping; the launch is never replayed blindly.
+    const resumed =
+      !lesson &&
+      !ranHere(request) &&
+      scheduleAutoResume("Paused · An app launch could not be confirmed.");
+    if (resumed) {
+      kind = "notice";
+      noteProgress(
+        "Paused: an app launch could not be confirmed. Look at the screen first; check whether it opened behind another window before opening it again.",
+      );
+      message = unsure(tr, "open", true);
+    } else {
+      kind = "note";
+      message = tr("Did that work?");
+    }
   }
   if (lesson && !lesson.editor) {
     request = null;
@@ -2440,40 +2501,14 @@ function alreadyThere(name) {
     app.id.toLowerCase() === target.replace(/:$/, ".exe") && /:$/.test(target)
   );
 }
-// What the bar says while something happens. Never the words being typed.
-function doing({ action, text }) {
-  if (action === "open")
-    return tr("Opening {name}", {
-      name: text.replace(/^\w/, (c) => c.toUpperCase()),
-    });
-  return tr(
-    {
-      move: "Moving the mouse",
-      click: "Clicking",
-      double_click: "Clicking",
-      right_click: "Clicking",
-      type: "Typing",
-      press: "Pressing keys",
-      scroll: "Scrolling",
-      copy_region: "Taking a screenshot",
-      record: "Recording",
-    }[action] || "Working",
-  );
-}
-// Connections report these steps in English. Anything else is a reply that
-// is still being written.
-const steps = {
-  "Transcribing locally…": "Working",
-  "Looking…": "Looking at your screen",
-  "Thinking…": "Thinking",
-  "Thinking locally…": "Thinking",
-  "Checking…": "Checking the result",
-  "Connecting to ChatGPT…": "Connecting to ChatGPT",
-};
+// While something happens the bar only says Working. No per-step
+// narration: not the action, not the model's running commentary, and
+// never the words being typed. The final answer, a pause, an approval
+// question and error sheets still show as before. Internal progress
+// notes for task memory are saved separately and never displayed here.
 function progress(text) {
   if (text === "Listening…") return ui("listening");
-  if (Object.hasOwn(steps, text)) return status(tr(steps[text]));
-  ui("answering", text);
+  status(tr("Working"));
 }
 let executing;
 // A foreground capture can hide Stop for the entire model round trip. Give
@@ -2508,11 +2543,17 @@ async function act(steps, localOnly = false, checkCapture) {
   if (!steps.every((s) => ["label", "line", "box", "wait"].includes(s.action)))
     acted = true;
   const current = lesson;
-  if (!current || current.editor)
-    return runBatch(steps, localOnly, undefined, checkCapture);
+  if (!current || current.editor) {
+    const result = await runBatch(steps, localOnly, undefined, checkCapture);
+    // An oversized model batch ran only its first 8 actions. Persist
+    // that, so carrying on later knows the rest never happened.
+    if (droppedNote(steps)) noteProgress(droppedNote(steps));
+    return result;
+  }
   const token = epoch;
   try {
     const result = await runBatch(steps, localOnly, undefined, checkCapture);
+    if (droppedNote(steps)) noteProgress(droppedNote(steps));
     if (current === lesson && token === epoch) {
       if (guard.unverified || guard.unverifiedClick || guard.skipped)
         current.failed = true;
@@ -2794,7 +2835,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       !["label", "line", "box", "open", "record"].includes(a)
     )
       await check();
-    status(doing(s));
+    status(tr("Working"));
     // Approval may move the pointer. Preserve the original destination for
     // model clicks that omitted a position. Explicit built-in commands keep
     // their existing behavior, including the local scroll shortcut.
@@ -4200,7 +4241,7 @@ async function run(input, command) {
     } else {
       if (target) {
         arm();
-        status(tr("Looking at your screen"));
+        status(tr("Working"));
       }
       if (await guard.point(input, config.language)) {
         if (token === epoch) finish(tr("Marked"));

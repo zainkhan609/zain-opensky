@@ -319,7 +319,7 @@ const maxSteps = 8;
 const tool = {
   type: "function",
   name: "desktop",
-  description: `Perform 1–${maxSteps} ordered actions per call, including waits. All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch.`,
+  description: `Perform 1–${maxSteps} ordered actions per call, including waits. Never send more than ${maxSteps} actions in one call. For typing into a spreadsheet, table or form, send fewer — one row or a few cells — then inspect the new screen before continuing. All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch.`,
   parameters: {
     type: "object",
     required: ["steps"],
@@ -408,7 +408,14 @@ function referenceStep(steps) {
   return step;
 }
 function modelSteps(steps, client, binding) {
-  if (!referenceStep(steps)) return validateModel(steps);
+  if (!referenceStep(steps)) {
+    // A batch over the limit is a planning mistake, not a dead end:
+    // validateModel runs the first maxSteps actions and notes the
+    // rest, so the next round, from a fresh screen, decides them. An
+    // empty or non-array batch still errors, and that error is
+    // recoverable, so the task resumes instead of stopping.
+    return validateModel(steps);
+  }
   if (!supportsReferences(client) || typeof binding !== "function")
     throw Error("Unsupported action");
   return steps;
@@ -507,10 +514,32 @@ function validate(steps) {
 // Only model tool calls must declare an effect. Opensky's own commands
 // are checked locally without a model supplying their consequences.
 function validateModel(steps) {
-  validate(steps);
-  if (steps.some((step) => !effects.includes(step.effect)))
+  // A model that sends too many actions at once (typing a whole
+  // spreadsheet table, say) must not dead-end the task on an error the
+  // person has to dismiss. Run the first batch only: every action that
+  // runs is still checked before the first one, and the rest are
+  // discarded unexecuted — never validated, never run — with a note
+  // telling the model to continue from the new screen. An empty or
+  // non-list call still fails here; auto-resume carries the task on.
+  const batch =
+    Array.isArray(steps) && steps.length > maxSteps
+      ? steps.slice(0, maxSteps)
+      : steps;
+  validate(batch);
+  if (batch.some((step) => !effects.includes(step.effect)))
     throw new InvalidEffect("The model sent an invalid response.");
-  return steps;
+  if (batch !== steps)
+    Object.defineProperty(batch, "dropped", {
+      value: steps.length - maxSteps,
+    });
+  return batch;
+}
+// What to tell the model after a truncated batch ran, so the next round
+// continues the task instead of assuming the whole list happened.
+function droppedNote(steps) {
+  const dropped = steps?.dropped;
+  if (!dropped) return "";
+  return `Only the first ${maxSteps} of ${maxSteps + dropped} actions in that call ran. The other ${dropped} were not executed. Inspect the new screen and continue the task with at most ${maxSteps} actions, without repeating finished steps.`;
 }
 module.exports = {
   chineseCommands,
@@ -536,6 +565,7 @@ module.exports = {
   modelTool,
   validate,
   validateModel,
+  droppedNote,
   tool,
   maxSteps,
 };

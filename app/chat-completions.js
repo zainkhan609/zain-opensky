@@ -8,6 +8,7 @@ const {
   maxSteps,
   InvalidStepCount,
   LocalCommands,
+  droppedNote,
 } = require("./commands");
 const { View, desktopTool } = require("./zoom");
 
@@ -266,7 +267,9 @@ class ChatCompletions {
         box = next.box;
         const result = box
           ? "Read only. No input sent."
-          : await view.act(next.steps);
+          : [await view.act(next.steps), droppedNote(next.steps)]
+              .filter(Boolean)
+              .join("\n");
         if (turn.signal.aborted) return;
         messages.at(-1).content.splice(1);
         messages.push(message, {

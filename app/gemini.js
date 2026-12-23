@@ -1,7 +1,13 @@
 const WebSocket = require("ws");
 const { isDeepStrictEqual } = require("node:util");
 const { setTimeout: delay } = require("node:timers/promises");
-const { validate, local, modelTool, modelSteps } = require("./commands");
+const {
+  validate,
+  local,
+  modelTool,
+  modelSteps,
+  droppedNote,
+} = require("./commands");
 const { matchLabel, readWords } = require("./pointing");
 const { isLoud } = require("./speech");
 const { google, router } = require("./gemini-wire");
@@ -588,7 +594,12 @@ class Gemini {
         }
         const output = skip
           ? "This action already ran. The duplicate was skipped. Stop and wait for a new request."
-          : await (this.bind ? turn.invoke(input) : this.act(input));
+          : [
+              await (this.bind ? turn.invoke(input) : this.act(input)),
+              droppedNote(input),
+            ]
+              .filter(Boolean)
+              .join("\n");
         if (this.turn !== turn) return;
         if (turn.invoke?.unsent?.()) {
           // Nothing ran, so it isn't done, and the same call isn't a repeat.

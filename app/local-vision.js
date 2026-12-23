@@ -5,6 +5,7 @@ const {
   tool,
   supportsReferences,
   usesReference,
+  droppedNote,
 } = require("./commands");
 const { View, desktopTool, zoomInstructions } = require("./zoom");
 const { complete } = require("./complete");
@@ -462,7 +463,9 @@ class LocalVision {
             "Opensky did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.",
           );
         last = comparison;
-        const result = await view.act(checked);
+        const result = [await view.act(checked), droppedNote(checked)]
+          .filter(Boolean)
+          .join("\n");
         if (signal.aborted) return;
         if (view.unsent) last = null;
         acted = true;

@@ -1,44 +1,55 @@
-// Automatic continuation after a recoverable pause, so the person does
-// not have to press "Carry on" every time the target shifts, a new screen
-// is slow to arrive, the connection drops or the round limit is reached.
+// Automatic continuation after a recoverable pause or error, so the
+// person does not have to press "Carry on" / "Try again" and re-explain
+// the task every time a window shifts, a screen is slow, the connection
+// drops, the model sends a malformed batch, or an action cannot be
+// confirmed.
 //
 // This never replays a click or typing. Resuming means asking the model
-// again with a fresh screenshot and the saved task, so it decides the
-// next step from what is actually on screen. Pauses that need the person
-// (they took control, a window must be chosen, an approval is pending, a
-// repeated action) never resume by themselves.
-
-// Exact pause reasons that are safe to continue from a fresh screenshot.
-const recoverable = new Set([
-  "Paused · The target changed. Ask again.",
-  "Paused · Waiting for a new screen.",
-  "Paused · Another action is pending.",
-  "Paused · The pointer moved off target",
-  // The round limit: continuing starts a fresh set of rounds on the
-  // same saved task instead of stopping mid-job.
-  "Paused. Ask to continue.",
-  // The uplink backlog grew too large mid-task (slow connection while
-  // streaming voice/screen). The session is closed by then, so carrying
-  // on reconnects and resumes the saved task; nothing is replayed.
-  "Gemini Live upload stalled. Check your connection.",
-  // A scroll whose effect could not be confirmed (the list may already
-  // be at its edge, or the redraw was slow). Resuming looks at a fresh
-  // screenshot and lets the model decide; the scroll is never replayed.
-  "I couldn’t confirm the scroll. Check whether you reached the edge or move the pointer over the list.",
-]);
+// again with a fresh screenshot and the saved task plus progress notes,
+// so it decides the next step from what is actually on screen.
+//
+// Classification is denylist-first and deliberately future-proof: every
+// error or pause auto-resumes EXCEPT the ones that genuinely need the
+// person —
+//   * they pressed Stop / cancelled, or took control themselves;
+//   * a sensitive action is waiting for their approval;
+//   * an API-key / sign-in / auth problem only they can fix;
+//   * a numbered selection needs their choice (also guarded by
+//     request.number in main.js, so it can never resume);
+//   * a repeated identical action or duplicate tool request (loop
+//     protection — resuming would just repeat it);
+//   * Windows blocked the input (administrator app).
+// Anything else — target changed, waiting for a screen, unconfirmed
+// scroll/type/press/click/open, no visible effect, validation errors
+// ("Expected 1–8 actions", invalid position/text/region/scroll amount,
+// unsupported action/app/shortcut), model/tool format errors, timeouts,
+// connection drops and upload stalls, round limits, unknown provider
+// errors — resumes by itself within the cap/backoff below. When the
+// cap is reached, main.js falls back to the Paused/trouble sheet with
+// Carry on, so a task that keeps failing cannot loop forever.
+const needsPerson = [
+  // The person is in charge now.
+  /you took control|you took over/i,
+  // Cancelled, including an approval that was refused or timed out:
+  // never turn a "no" (or silence) into an automatic retry.
+  /\bcancelled\b|\bcanceled\b|action cancelled/i,
+  // Sensitive-action approval must come from the person, never a timer.
+  /\bapproval\b|approve this|ask me again|no answer, so opensky stopped/i,
+  // Key, sign-in and auth problems need the person. This also catches
+  // mixed messages like "connection failed. Check your network and API
+  // key." — reconnecting cannot fix a bad key.
+  /api key|provider key|sign[ -]?in|signed out|unauthori[sz]ed|forbidden|authentication|invalid key|key didn.t accept/i,
+  // Loop protection: the same action or tool request came again.
+  /repeated action|duplicate/i,
+  // Windows refused the input itself (e.g. administrator app).
+  /windows blocked input/i,
+  // Not errors at all; never resume from a success or listening state.
+  /^(done|listening…?|marked( · .*)?)$/i,
+];
 
 function isRecoverable(original) {
-  if (typeof original !== "string") return false;
-  if (recoverable.has(original)) return true;
-  // "Paused after 60 steps. Ask to continue." (round limit, other clients)
-  if (/^Paused after \d+ steps\. Ask to continue\.$/.test(original))
-    return true;
-  // A dropped connection, once reconnecting has already been tried.
-  // Auth and key problems are not recoverable: they need the person.
-  if (/API key|sign in|unauthori[sz]ed|forbidden/i.test(original)) return false;
-  return /disconnected|lost the connection|connection failed|network|timed out|upload stalled|check your connection/i.test(
-    original,
-  );
+  if (typeof original !== "string" || !original.trim()) return false;
+  return !needsPerson.some((pattern) => pattern.test(original));
 }
 
 // Caps consecutive pauses that made no progress, with a growing wait

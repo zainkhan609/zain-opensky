@@ -820,17 +820,20 @@ sky.on("ui", async (name, data) => {
       clearTimeout(startErrorTimer);
       if (mode === "waiting" || mode === "recording") break;
       if (voice) waiting = false;
-      show("working", data);
+      // No per-step narration in the bar, whatever the main process
+      // sends: while it works it only says Working. The final answer,
+      // pauses, approvals and error sheets arrive separately.
+      show("working", tr("Working"));
       break;
     case "listening":
       if (voice) show("listening");
       break;
     case "answering": {
       clearTimeout(startErrorTimer);
-      // A reply that is still being written.
-      mode = "working";
-      said = tr("Answering");
-      showReply(data);
+      // A reply still being written is not shown step by step. Only
+      // the finished answer appears, when it ends.
+      if (mode !== "waiting" && mode !== "recording")
+        show("working", tr("Working"));
       break;
     }
     case "partial":
