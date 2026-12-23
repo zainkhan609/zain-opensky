@@ -13,6 +13,9 @@ test("recoverable pauses resume by themselves", () => {
     // Slow uplink mid-task: the session closes, so carrying on
     // reconnects and resumes the saved task instead of forgetting it.
     "Gemini Live upload stalled. Check your connection.",
+    // Unconfirmed scroll mid-task: resume from a fresh screenshot
+    // instead of dead-ending on OK; the scroll is never replayed.
+    "I couldn’t confirm the scroll. Check whether you reached the edge or move the pointer over the list.",
   ])
     assert.equal(isRecoverable(reason), true, reason);
 });
