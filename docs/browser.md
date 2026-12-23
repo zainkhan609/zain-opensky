@@ -2,9 +2,9 @@
 
 # Use a website in a separate window
 
-Type `open browser https://example.org/` in the bar to open a fresh Chromium window. Check the address in its title before continuing. The window has its own temporary storage and starts signed out of your usual browser accounts. The shorter command `open browser` still launches your default browser.
+Type `open browser https://example.org/` in the bar to open a fresh Chromium window. A bare domain (`open browser youtube.com`), a known site name (`open browser youtube`) and plain `http://` addresses work too; http is upgraded to https except for a site on this computer. To open a site in your usual browser instead, say `open youtube` or `youtube kholo`. Check the address in its title before continuing. The window has its own temporary storage and starts signed out of your usual browser accounts. The shorter command `open browser` still launches your default browser.
 
-Use the final HTTPS address of a site you trust. Only one Opensky browser window can be open. Type `close browser` or close the window before opening another site.
+Use the address of a site you trust. Only one Opensky browser window can be open. Type `close browser` or close the window before opening another site.
 
 ## Work with a control by name
 
