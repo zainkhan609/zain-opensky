@@ -460,6 +460,9 @@ class Gemini {
         ? (turn.heard || "") + e.transcript
         : e.transcript;
       this.expect(turn, turn.heard);
+      // Remember the spoken task outside this session, so a pause or a
+      // dropped connection can be carried on instead of forgotten.
+      this.heard?.(turn.heard);
     }
     if (e.visible && turn.written !== null) {
       const text = (turn.written ?? "") + e.visible;

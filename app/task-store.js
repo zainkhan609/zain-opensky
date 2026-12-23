@@ -6,12 +6,16 @@ const fs = require("node:fs");
 // the screen it referred to is long gone.
 const maxAge = 7 * 24 * 60 * 60 * 1000;
 
-function saveTask(file, text, now = Date.now()) {
+function saveTask(file, text, now = Date.now(), progress = []) {
   if (!file || typeof text !== "string" || !text.trim()) return;
+  const notes = (Array.isArray(progress) ? progress : [])
+    .filter((n) => typeof n === "string" && n.trim())
+    .slice(-8)
+    .map((n) => n.slice(0, 300));
   try {
     fs.writeFileSync(
       file,
-      JSON.stringify({ text: text.slice(0, 2000), at: now }),
+      JSON.stringify({ text: text.slice(0, 2000), progress: notes, at: now }),
       { mode: 0o600 },
     );
   } catch {
@@ -29,7 +33,12 @@ function loadTask(file, now = Date.now()) {
       now - saved.at > maxAge
     )
       return undefined;
-    return saved.text;
+    return {
+      text: saved.text,
+      progress: Array.isArray(saved.progress)
+        ? saved.progress.filter((n) => typeof n === "string")
+        : [],
+    };
   } catch {
     return undefined;
   }

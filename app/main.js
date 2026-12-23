@@ -307,12 +307,23 @@ let request,
   acted = false,
   taskPath;
 function rememberRequest(text) {
-  request = {
-    text,
-    number: numberCommand(text, numbers.active, config.language),
-  };
-  // Survive a restart or crash: "Carry on" must still know the task.
-  if (request.number === undefined) saveTask(taskPath, text);
+  const number = numberCommand(text, numbers.active, config.language);
+  // A spoken follow-up refines the same task; keep its progress notes.
+  // A numbered selection is not a task and never replaces one.
+  const progress =
+    number === undefined && request?.number === undefined
+      ? (request?.progress ?? [])
+      : [];
+  request = { text, number, progress };
+  // Survive a restart, crash or pause: "Carry on" must still know the task.
+  if (number === undefined) saveTask(taskPath, text, Date.now(), progress);
+}
+// Note where the task got to, so carrying on resumes with context instead
+// of starting from the bare request again.
+function noteProgress(note) {
+  if (!request || request.number !== undefined || !note) return;
+  request.progress = [...(request.progress ?? []), note].slice(-8);
+  saveTask(taskPath, request.text, Date.now(), request.progress);
 }
 const paused = (message) => ({
   title: tr("Paused"),
@@ -356,8 +367,10 @@ function problem(message) {
         : tr(message),
       right: { label: tr("OK"), act: "dismiss" },
     });
-  if (original.startsWith("Paused · ") || original === "Cancelled")
+  if (original.startsWith("Paused · ") || original === "Cancelled") {
+    noteProgress("Paused: " + original.replace(/^Paused · /, ""));
     return end("notice", paused(tr(message)));
+  }
   end(
     "notice",
     trouble(message, {
@@ -1930,7 +1943,8 @@ function finish(message, kind = "done") {
     const here =
       lesson || request === null || (!request && voice) || ranHere(request);
     if (here) request = null;
-    else if (request) request.inspect = true;
+    else if (request && !guard.lost) request.inspect = true;
+    if (guard.lost) noteProgress("Paused: the target changed.");
     message =
       guard.lost && !here
         ? paused(tr("Paused · The target changed. Ask again."))
@@ -3198,6 +3212,17 @@ function connect() {
     cancel,
     working: () => busy,
     shortcuts,
+    // Live voice (Gemini/Realtime) hears the task inside the provider
+    // session; without this the words never reached rememberRequest and
+    // "Carry on" had nothing to carry on. Fragments arrive cumulative.
+    // This only remembers; it never triggers input by itself.
+    heard: (text) => {
+      if (typeof text !== "string" || !text.trim()) return;
+      if (spokenStop(text) || request?.readOnly) return;
+      if (learningCommand(text) || desktopCommand(text) || browserCommand(text))
+        return;
+      rememberRequest(text.trim());
+    },
     // Only current, final local transcripts reach this hook. Consume Stop
     // before remembering a request, running a workflow or taking a picture.
     workflow: (text) => {
@@ -3899,8 +3924,19 @@ ipcMain.on("next", (event, act, updateRequest) => {
   if (act === "listen") return ui("listen");
   if (act !== "retry" && act !== "carry") return;
   // A stale retry for a local lesson must not reopen the microphone.
-  if (lesson || request === null) return;
-  // A live conversation has no words to repeat.
+  if (lesson) return;
+  // The in-memory request can be gone (restart, reconnect, an earlier
+  // clear) while the saved task is still on disk. Restore it first.
+  if (!request || request === null) {
+    const saved = loadTask(taskPath);
+    if (saved)
+      request = {
+        text: saved.text,
+        number: undefined,
+        progress: saved.progress,
+      };
+  }
+  if (request === null) return;
   if (!request) return ui("listen");
   const { text, number } = request;
   if (request.inspect) {
@@ -3927,8 +3963,11 @@ ipcMain.on("next", (event, act, updateRequest) => {
   return run(
     act === "retry" || local
       ? text
-      : "Carry on with this request. Part of it may already be done, so look at the screen first: " +
-          text,
+      : "Carry on with this request. Part of it may already be done, so look at the screen first and continue from where it stopped, without repeating finished steps: " +
+          text +
+          (request.progress?.length
+            ? "\nProgress so far: " + request.progress.join(" ")
+            : ""),
     number,
   );
 });
@@ -4114,7 +4153,12 @@ else
     configPath = path.join(app.getPath("userData"), "preferences.json");
     taskPath = path.join(app.getPath("userData"), "last-task.json");
     const remembered = loadTask(taskPath);
-    if (remembered) request = { text: remembered, number: undefined };
+    if (remembered)
+      request = {
+        text: remembered.text,
+        number: undefined,
+        progress: remembered.progress,
+      };
     if (driver.gnome) {
       const file = path.join(app.getPath("userData"), "gnome-session");
       driver.portal.token = {
