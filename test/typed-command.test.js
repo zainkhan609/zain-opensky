@@ -802,7 +802,7 @@ test("retrying a numbered command stays local after its badges disappear", async
   assert.deepEqual(presses, []);
   assert.deepEqual(asked, [
     "Describe this picture",
-    "Carry on with this request. Part of it may already be done, so look at the screen first: Describe this picture",
+    "Carry on with this request. Part of it may already be done, so look at the screen first and continue from where it stopped, without repeating finished steps: Describe this picture",
   ]);
 });
 
@@ -933,9 +933,8 @@ test("window selection, reviewed native press, capture and Stop stay bound to th
   assert.equal(await bar.source(), null);
   await assert.rejects(bar.take("frame"), /shortcut/);
 });
-test("Look again can inspect a model result but cannot execute more desktop actions", async (t) => {
+test("an unconfirmed scroll carries on with the task instead of inspect-only", async (t) => {
   const inputs = [];
-  let blocked = false;
   class Client {
     constructor(_, callbacks) {
       this.callbacks = callbacks;
@@ -944,12 +943,7 @@ test("Look again can inspect a model result but cannot execute more desktop acti
     async ask(text) {
       inputs.push(text);
       if (inputs.length === 1) return;
-      await assert.rejects(
-        this.callbacks.act([{ action: "scroll", dy: 40 }]),
-        /only checks/,
-      );
-      blocked = true;
-      this.callbacks.done("I looked again");
+      this.callbacks.done("Continued");
     }
     close() {}
   }
@@ -959,9 +953,12 @@ test("Look again can inspect a model result but cannot execute more desktop acti
   submit.bar.uncertain();
   assert.equal(submit.last().notice.right.act, "carry");
   await submit.next("carry");
-  assert.equal(blocked, true);
   assert.equal(inputs.length, 2);
-  assert.match(inputs[1], /without taking any action/);
+  // Auto-resume: fresh look, saved task and progress, no blind replay and
+  // no inspect-only dead end.
+  assert.match(inputs[1], /Carry on with this request/);
+  assert.match(inputs[1], /do not repeat it blindly/);
+  assert.doesNotMatch(inputs[1], /without taking any action/);
 });
 
 for (const platform of ["darwin", "win32", "linux"]) {

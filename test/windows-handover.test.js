@@ -1897,7 +1897,8 @@ test("a result can show while the AI is already answering", async (t) => {
     const asked = desk.now;
     await client.done("Opened it");
     assert.deepEqual(ends(desk), [outcome], step.action + shows);
-    assert(desk.now - asked < 1500);
+    // The guard now waits up to three seconds for a slow app to react.
+    assert(desk.now - asked < 3500);
     // Looking again never repeats the step.
     assert.equal(desk.sent.length, 1);
   }

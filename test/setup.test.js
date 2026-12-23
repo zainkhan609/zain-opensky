@@ -15,7 +15,11 @@ const { trouble, unanswered } = require("../app/trouble");
 const { setOption } = require("../app/options");
 
 const folder = (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-setup-"));
+  // The model download checks for gigabytes of free space before it starts,
+  // so a small tmpfs would fail that check instead of exercising the code.
+  const stat = fs.statfsSync(os.tmpdir());
+  const base = stat.bavail * stat.bsize > 4e9 ? os.tmpdir() : process.cwd();
+  const dir = fs.mkdtempSync(path.join(base, ".opensky-setup-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 };

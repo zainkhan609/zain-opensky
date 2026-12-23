@@ -655,7 +655,10 @@ test("ChatGPT gets the launch and shortcut limits before the first call", async 
     (m) => m.method === "thread/start",
   ).p;
   assert.doesNotMatch(baseInstructions, /otherwise use OS search/i);
-  assert.match(baseInstructions, /open only.*listed app/i);
+  assert.match(
+    baseInstructions,
+    /Use open for listed app.*any installed app by its exact Start Menu name/i,
+  );
   assert.match(baseInstructions, /modifiers.*alone/i);
   bot.close();
 });

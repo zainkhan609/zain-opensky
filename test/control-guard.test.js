@@ -867,6 +867,9 @@ test("unrelated motion cannot confirm a click or unlock dependent input", async 
   await guard.before(click, noop);
   const samples = [];
   guard.patchMatches = (baseline, current, step) => {
+    // Dependent input first waits and re-checks the whole frame; only the
+    // click samples count here, and unrelated motion still cannot unlock it.
+    if (step.action === "wait") return baseline === current;
     assert.equal(baseline, "before");
     assert.equal(step, click);
     samples.push(current);

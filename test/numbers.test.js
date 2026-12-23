@@ -247,8 +247,8 @@ test("changed or declined targets never activate or fall back to coordinates", a
   assert(!events.some((e) => e[0] === "press"));
 });
 
-test("numbered selections always show review, and declining prevents activation", async (t) => {
-  for (const mode of ["all", "matters", "never"]) {
+test("numbered selections show review unless Never ask, and declining prevents activation", async (t) => {
+  for (const mode of ["all", "matters"]) {
     const declined = setup(t, undefined, mode);
     await declined.numbers.run("show");
     declined.state.allow = false;
@@ -271,6 +271,13 @@ test("numbered selections always show review, and declining prevents activation"
       mode,
     );
   }
+  // This fork's owner chose Never ask: no review at all, even numbered.
+  const never = setup(t, undefined, "never");
+  await never.numbers.run("show");
+  never.state.allow = false;
+  await never.numbers.run(2);
+  assert(!never.events.some((e) => e[0] === "review"));
+  assert(never.events.some((e) => e[0] === "press"));
 });
 
 test("a cancelled snapshot cannot show late badges", async (t) => {
