@@ -9,7 +9,7 @@ const { liveModels } = require("./providers");
 const { googleLocationError } = require("./trouble");
 
 const jpeg = "data:image/jpeg;base64,";
-const frameInterval = 1000;
+const frameInterval = 500;
 // Google can split a word as easily as it splits two words. Only restore
 // a space at a transcript boundary if the visible text for this same turn
 // agrees character for character. Never use it to interpret a command.
@@ -240,6 +240,25 @@ class Gemini {
       });
       ws.on("close", (code, reason) => {
         if (!current()) return;
+        // A dropped idle session reconnects by itself, resuming with the
+        // saved handle. A turn in flight is never replayed: it fails, and
+        // the remembered task can be carried on by the person.
+        if (
+          this.ready &&
+          !this.turn &&
+          !this.speaking &&
+          code !== 1008 &&
+          code !== 1007 &&
+          (this.reconnects = (this.reconnects || 0) + 1) <= 3
+        ) {
+          this.disconnect();
+          this.status("Reconnecting…");
+          const wait = delay(1000 * this.reconnects).then(() =>
+            this.closed ? undefined : this.connect(),
+          );
+          this.connection = wait.catch((e) => this.fail(e.message));
+          return;
+        }
         if (this.direct && code === 1007) {
           const message = googleLocationError(reason?.toString());
           if (message) return fail(this.tr?.(message) ?? message);
@@ -266,6 +285,7 @@ class Gemini {
         if (event.ready && !this.ready) {
           clearTimeout(this.timeout);
           this.ready = true;
+          this.reconnects = 0;
           this.finishConnect = null;
           this.screen = new ScreenStream(
             // Whether somebody asked for something, or it's only listening.
@@ -342,7 +362,7 @@ class Gemini {
       }
       this.fail("Gemini Live timed out. Start again to retry.");
     };
-    this.timer = setTimeout(expire, 30000);
+    this.timer = setTimeout(expire, 45000);
   }
   async ask(text) {
     if (this.closed) return;
@@ -483,7 +503,7 @@ class Gemini {
     if (calls.every((c) => this.seen.has(c.id))) return;
     const single = !!(turn.builtin || turn.target);
     if (single && turn.pending) return;
-    if (turn.pending || turn.rounds + calls.length > 20)
+    if (turn.pending || turn.rounds + calls.length > 60)
       throw Error("Paused. Ask to continue.");
     const ids = new Set();
     const batches = calls.map((c) => {

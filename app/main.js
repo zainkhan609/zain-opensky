@@ -168,6 +168,7 @@ const {
   macText,
 } = require("./input-guard");
 const { idleSince } = require("./idle");
+const { saveTask, loadTask, clearTask } = require("./task-store");
 const { x11Idle } = require("./x11-idle");
 const { language, translate } = require("./i18n");
 // By default, each address of a server gets a quarter of a second to answer. On
@@ -303,12 +304,15 @@ const trace = (text, values) => {
 // even a bare "click" is a numbered selection. Once the badges disappear
 // a retry must never turn it into a plain click or a request to the AI.
 let request,
-  acted = false;
+  acted = false,
+  taskPath;
 function rememberRequest(text) {
   request = {
     text,
     number: numberCommand(text, numbers.active, config.language),
   };
+  // Survive a restart or crash: "Carry on" must still know the task.
+  if (request.number === undefined) saveTask(taskPath, text);
 }
 const paused = (message) => ({
   title: tr("Paused"),
@@ -1879,6 +1883,7 @@ function cancel({ keepWarm = true } = {}) {
   if (!numbers.active) clearOverlay();
 }
 function stop(message = "") {
+  if (!message) clearTask(taskPath);
   const blocked = message && guard.blocked && guard.reason;
   windowOnly.clear();
   candidate = undefined;
@@ -1957,6 +1962,7 @@ function finish(message, kind = "done") {
   voiceHandoff = undefined;
   placed = undefined;
   busy = false;
+  if (kind === "done" || kind === "reply") clearTask(taskPath);
   if (holding === "interrupted") holding = "clicked";
   end(kind, message);
   ui("busy", false);
@@ -1964,10 +1970,13 @@ function finish(message, kind = "done") {
     if (!numbers.active) globalShortcut.unregister("Escape");
     ui("release");
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => {
-      live?.close();
-      live = null;
-    }, 90000);
+    idleTimer = setTimeout(
+      () => {
+        live?.close();
+        live = null;
+      },
+      10 * 60 * 1000,
+    );
   }
 }
 // Only monitor physical input while a model is deciding what to do.
@@ -4103,6 +4112,9 @@ else
     if (!waylandOnly) login.repair();
     locale = language(app.getPreferredSystemLanguages()[0] || app.getLocale());
     configPath = path.join(app.getPath("userData"), "preferences.json");
+    taskPath = path.join(app.getPath("userData"), "last-task.json");
+    const remembered = loadTask(taskPath);
+    if (remembered) request = { text: remembered, number: undefined };
     if (driver.gnome) {
       const file = path.join(app.getPath("userData"), "gnome-session");
       driver.portal.token = {
