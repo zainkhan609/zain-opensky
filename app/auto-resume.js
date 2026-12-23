@@ -17,6 +17,10 @@ const recoverable = new Set([
   // The round limit: continuing starts a fresh set of rounds on the
   // same saved task instead of stopping mid-job.
   "Paused. Ask to continue.",
+  // The uplink backlog grew too large mid-task (slow connection while
+  // streaming voice/screen). The session is closed by then, so carrying
+  // on reconnects and resumes the saved task; nothing is replayed.
+  "Gemini Live upload stalled. Check your connection.",
 ]);
 
 function isRecoverable(original) {
@@ -28,7 +32,7 @@ function isRecoverable(original) {
   // A dropped connection, once reconnecting has already been tried.
   // Auth and key problems are not recoverable: they need the person.
   if (/API key|sign in|unauthori[sz]ed|forbidden/i.test(original)) return false;
-  return /disconnected|lost the connection|connection failed|network|timed out/i.test(
+  return /disconnected|lost the connection|connection failed|network|timed out|upload stalled|check your connection/i.test(
     original,
   );
 }

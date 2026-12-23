@@ -345,14 +345,20 @@ function cancelAutoResume() {
   autoResumeTimer = undefined;
 }
 function scheduleAutoResume(original) {
-  if (
-    waylandOnly ||
-    lesson ||
-    !request ||
-    request.number !== undefined ||
-    request.inspect ||
-    !isRecoverable(original)
-  )
+  if (waylandOnly || lesson || !isRecoverable(original)) return false;
+  // A dropped or stalled connection can clear the in-memory request
+  // while the saved task is still on disk. Restore it, as Carry on
+  // does, so the resume still knows what the task was.
+  if (!request || request === null) {
+    const saved = loadTask(taskPath);
+    if (saved)
+      request = {
+        text: saved.text,
+        number: undefined,
+        progress: saved.progress,
+      };
+  }
+  if (!request || request.number !== undefined || request.inspect)
     return false;
   const delay = autoResume.notePause({ acted });
   if (delay === null) return false;
