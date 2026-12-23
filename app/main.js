@@ -370,6 +370,16 @@ function scheduleAutoResume(original) {
       };
   }
   if (!request || request.number !== undefined || request.inspect) return false;
+  // A local command (app/website launch, browser or computer command,
+  // workflow) must never auto-resume: carrying on would run it again and
+  // could reopen or repeat it. It stays local and manual.
+  if (
+    shortcuts.peek(request.text, config.language) ||
+    browserCommand(request.text) ||
+    desktopCommand(request.text) ||
+    isWorkflow(request.text)
+  )
+    return false;
   const delay = autoResume.notePause({ acted });
   if (delay === null) return false;
   cancelAutoResume();
@@ -417,10 +427,8 @@ function problem(message) {
     // Try carrying on by itself first (a fresh screen may already
     // show the right window focused); only if that is not possible
     // does it ask the person to click the window.
-    if (scheduleAutoResume(original)) {
+    if (scheduleAutoResume(original))
       noteProgress("Paused: " + original.replace(/^Paused · /, ""));
-      return end("notice", paused(tr(message)));
-    }
     return end(
       "notice",
       paused(

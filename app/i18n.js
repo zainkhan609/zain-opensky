@@ -235,16 +235,6 @@ const korean = {
   Restart: "다시 시작",
   "Setup isn’t finished": "설정이 끝나지 않았습니다",
   "Some access is off": "일부 권한이 꺼져 있습니다",
-  "Moving the mouse": "마우스 이동 중",
-  Clicking: "클릭 중",
-  Typing: "입력 중",
-  "Pressing keys": "키 누르는 중",
-  Scrolling: "스크롤 중",
-  "Taking a screenshot": "스크린샷 찍는 중",
-  Recording: "녹화 중",
-  Thinking: "생각 중",
-  "Checking the result": "결과 확인 중",
-  "Connecting to ChatGPT": "ChatGPT에 연결 중",
   "There isn’t enough free space for the ChatGPT connector.":
     "ChatGPT 연결 프로그램을 설치할 공간이 부족합니다.",
   "The ChatGPT connector didn’t arrive intact, so Opensky threw it away. Try again.":
@@ -418,7 +408,6 @@ const korean = {
   "That didn’t work": "잘되지 않았습니다",
   OK: "확인",
   "Recording, {now} of {total}": "녹화 중, {now} / {total}",
-  Answering: "답변 중",
   "Press + below the list, then choose Opensky. Finder shows where it is.":
     "목록 아래의 +를 누르고 Opensky를 선택하세요. Finder에서 위치를 보여 줍니다.",
   "Drag Opensky into the list": "Opensky를 목록으로 끌어다 놓으세요",
@@ -431,16 +420,14 @@ const korean = {
   "A key is still held down. Press Ctrl, Shift and Alt once, then choose Carry on.":
     "키가 계속 눌려 있습니다. Ctrl, Shift, Alt를 한 번씩 누른 다음 계속하기를 선택하세요.",
   "Paused. You took over.": "일시 정지됨. 직접 조작하셨습니다.",
+  "Paused. Ask to continue.": "일시 정지됨. 계속하려면 요청하세요.",
   Paused: "일시 정지됨",
   "Carry on": "계속하기",
   Later: "나중에",
   "You can keep working.": "계속 작업하셔도 됩니다.",
-  "Opensky asks again": "Opensky가 다시 확인을 요청합니다",
   "Opensky asks less now": "Opensky가 이제 덜 묻습니다",
-  "It checks with you only when it matters, like before paying or deleting. You can go back to approving every step.":
-    "결제나 삭제처럼 중요한 작업 전에만 확인합니다. 모든 단계를 승인하는 방식으로 되돌릴 수 있습니다.",
-  "You switched AI, so it checks with you before anything that matters.":
-    "AI를 바꾸셨으므로 중요한 작업 전에 먼저 확인합니다.",
+  "It acts without checking with you first. You can choose to approve steps again in Settings.":
+    "먼저 확인하지 않고 실행합니다. 설정에서 단계를 다시 승인하도록 선택할 수 있습니다.",
   Change: "변경",
   Ready: "준비됨",
   "Finish setup": "설정 마치기",
@@ -448,7 +435,6 @@ const korean = {
   "Turn on access": "접근 권한 켜기",
   "Stopped. Press Esc again to hide.":
     "중지했습니다. 숨기려면 Esc를 다시 누르세요.",
-  "Opening {name}": "{name} 여는 중",
   "Saved to Movies": "‘동영상’ 폴더에 저장됨",
   "Saved to Videos": "‘비디오’ 폴더에 저장됨",
   "Choose a connection in Settings and save before sharing your screen.":
@@ -459,7 +445,6 @@ const korean = {
   "Voice couldn’t start": "음성을 시작할 수 없습니다",
   "Type instead": "대신 입력하기",
   "Try again": "다시 시도",
-  "Looking at your screen": "화면을 보는 중",
   "Couldn’t find that on your screen.": "화면에서 찾을 수 없습니다.",
   "Ask Opensky": "Opensky에게 요청",
   "Stop listening": "듣기 중지",
@@ -1127,16 +1112,6 @@ const simplifiedChinese = {
   Restart: "重新启动",
   "Setup isn’t finished": "设置尚未完成",
   "Some access is off": "部分权限未打开",
-  "Moving the mouse": "正在移动鼠标",
-  Clicking: "正在点按",
-  Typing: "正在输入",
-  "Pressing keys": "正在按键",
-  Scrolling: "正在滚动",
-  "Taking a screenshot": "正在截屏",
-  Recording: "正在录制",
-  Thinking: "正在思考",
-  "Checking the result": "正在检查结果",
-  "Connecting to ChatGPT": "正在连接到 ChatGPT",
   "There isn’t enough free space for the ChatGPT connector.":
     "可用空间不足，无法安装 ChatGPT 连接器。",
   "The ChatGPT connector didn’t arrive intact, so Opensky threw it away. Try again.":
@@ -1299,7 +1274,6 @@ const simplifiedChinese = {
   Send: "发送",
   "That didn’t work": "没有成功",
   "Recording, {now} of {total}": "正在录制，{now} / {total}",
-  Answering: "正在回答",
   "Press + below the list, then choose Opensky. Finder shows where it is.":
     "点按列表下方的 +，然后选择 Opensky。访达会显示它的位置。",
   "Drag Opensky into the list": "将 Opensky 拖到列表中",
@@ -1312,22 +1286,19 @@ const simplifiedChinese = {
   "A key is still held down. Press Ctrl, Shift and Alt once, then choose Carry on.":
     "有按键仍处于按下状态。请依次按一下 Ctrl、Shift 和 Alt，然后选择“继续”。",
   "Paused. You took over.": "已暂停。你接管了操作。",
+  "Paused. Ask to continue.": "已暂停。请要求继续。",
   Paused: "已暂停",
   "Carry on": "继续",
   "You can keep working.": "你可以继续工作。",
-  "Opensky asks again": "Opensky 会重新询问",
   "Opensky asks less now": "Opensky 现在会少问一些",
-  "It checks with you only when it matters, like before paying or deleting. You can go back to approving every step.":
-    "只在重要操作前询问你，例如付款或删除。你可以改回逐步批准。",
-  "You switched AI, so it checks with you before anything that matters.":
-    "你更换了 AI，因此在执行重要操作前会先询问你。",
+  "It acts without checking with you first. You can choose to approve steps again in Settings.":
+    "它会直接执行，不会先向你确认。你可以在设置中改回逐步批准。",
   Change: "更改",
   Ready: "就绪",
   "Finish setup": "完成设置",
   "Turn on microphone": "打开麦克风",
   "Turn on access": "打开权限",
   "Stopped. Press Esc again to hide.": "已停止。再按一次 Esc 可隐藏。",
-  "Opening {name}": "正在打开 {name}",
   "Saved to Movies": "已存储到“影片”文件夹",
   "Saved to Videos": "已保存到“视频”文件夹",
   "Didn’t catch that. Try again?": "没有听清。再说一次？",
@@ -1335,7 +1306,6 @@ const simplifiedChinese = {
   "Voice couldn’t start": "无法启动语音",
   "Type instead": "改用键盘输入",
   "Try again": "重试",
-  "Looking at your screen": "正在查看你的屏幕",
   "Couldn’t find that on your screen.": "在屏幕上找不到它。",
   "Ask Opensky": "询问 Opensky",
   "Stop listening": "停止聆听",
@@ -2046,16 +2016,6 @@ const traditionalChinese = {
   Restart: "重新啟動",
   "Setup isn’t finished": "設定尚未完成",
   "Some access is off": "部分權限未開啟",
-  "Moving the mouse": "正在移動滑鼠",
-  Clicking: "正在點按",
-  Typing: "正在輸入",
-  "Pressing keys": "正在按鍵",
-  Scrolling: "正在捲動",
-  "Taking a screenshot": "正在截圖",
-  Recording: "正在錄製",
-  Thinking: "正在思考",
-  "Checking the result": "正在檢查結果",
-  "Connecting to ChatGPT": "正在連接到 ChatGPT",
   "There isn’t enough free space for the ChatGPT connector.":
     "可用空間不足，無法安裝 ChatGPT 連接器。",
   "The ChatGPT connector didn’t arrive intact, so Opensky threw it away. Try again.":
@@ -2218,7 +2178,6 @@ const traditionalChinese = {
   Send: "傳送",
   "That didn’t work": "沒有成功",
   "Recording, {now} of {total}": "正在錄製，{now} / {total}",
-  Answering: "正在回答",
   "Press + below the list, then choose Opensky. Finder shows where it is.":
     "按一下清單下方的 +，然後選擇 Opensky。Finder 會顯示它的位置。",
   "Drag Opensky into the list": "將 Opensky 拖到清單中",
@@ -2231,22 +2190,19 @@ const traditionalChinese = {
   "A key is still held down. Press Ctrl, Shift and Alt once, then choose Carry on.":
     "有按鍵仍處於按下狀態。請依序按一下 Ctrl、Shift 和 Alt，然後選擇「繼續」。",
   "Paused. You took over.": "已暫停。你接手了操作。",
+  "Paused. Ask to continue.": "已暫停。請要求繼續。",
   Paused: "已暫停",
   "Carry on": "繼續",
   "You can keep working.": "你可以繼續工作。",
-  "Opensky asks again": "Opensky 會重新詢問",
   "Opensky asks less now": "Opensky 現在會少問一些",
-  "It checks with you only when it matters, like before paying or deleting. You can go back to approving every step.":
-    "只在重要操作前詢問你，例如付款或刪除。你可以改回逐步核准。",
-  "You switched AI, so it checks with you before anything that matters.":
-    "你更換了 AI，因此在執行重要操作前會先詢問你。",
+  "It acts without checking with you first. You can choose to approve steps again in Settings.":
+    "它會直接執行，不會先向你確認。你可以在設定中改回逐步核准。",
   Change: "更改",
   Ready: "就緒",
   "Finish setup": "完成設定",
   "Turn on microphone": "開啟麥克風",
   "Turn on access": "開啟權限",
   "Stopped. Press Esc again to hide.": "已停止。再按一次 Esc 可隱藏。",
-  "Opening {name}": "正在開啟 {name}",
   "Saved to Movies": "已儲存到「影片」資料夾",
   "Saved to Videos": "已儲存到「影片」資料夾",
   "Didn’t catch that. Try again?": "沒有聽清楚。再說一次？",
@@ -2254,7 +2210,6 @@ const traditionalChinese = {
   "Voice couldn’t start": "無法啟動語音",
   "Type instead": "改用鍵盤輸入",
   "Try again": "重試",
-  "Looking at your screen": "正在查看你的螢幕",
   "Couldn’t find that on your screen.": "在螢幕上找不到它。",
   "Ask Opensky": "詢問 Opensky",
   "Stop listening": "停止聆聽",
