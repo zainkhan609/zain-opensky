@@ -21,6 +21,10 @@ const recoverable = new Set([
   // streaming voice/screen). The session is closed by then, so carrying
   // on reconnects and resumes the saved task; nothing is replayed.
   "Gemini Live upload stalled. Check your connection.",
+  // A scroll whose effect could not be confirmed (the list may already
+  // be at its edge, or the redraw was slow). Resuming looks at a fresh
+  // screenshot and lets the model decide; the scroll is never replayed.
+  "I couldn’t confirm the scroll. Check whether you reached the edge or move the pointer over the list.",
 ]);
 
 function isRecoverable(original) {

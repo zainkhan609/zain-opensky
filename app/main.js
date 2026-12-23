@@ -1987,7 +1987,24 @@ function stop(message = "") {
   presence?.setToolTip("Opensky");
   globalShortcut.unregister("Escape");
   ui("reset");
-  if (blocked) {
+  if (blocked === "scroll") {
+    // Repeated unconfirmed scrolls stopped the batch, but the task is
+    // not lost: carry on by itself from a fresh screenshot with the
+    // saved task, without replaying the scroll. Only when the
+    // auto-resume cap is reached does it fall back to the sheet.
+    const resumed = scheduleAutoResume(
+      "I couldn’t confirm the scroll. Check whether you reached the edge or move the pointer over the list.",
+    );
+    if (resumed) {
+      noteProgress(
+        "Paused: a scroll could not be confirmed. Look at the screen first; do not repeat the same scroll blindly.",
+      );
+      end("notice", unsure(tr, blocked, true));
+    } else {
+      if (request) request.inspect = true;
+      end("notice", unsure(tr, blocked, !!request));
+    }
+  } else if (blocked) {
     request = null;
     end("notice", unsure(tr, blocked, false));
   } else if (message) problem(message);
@@ -2007,13 +2024,31 @@ function finish(message, kind = "done") {
     // It held the rest back, because the keys would have gone somewhere else.
     const here =
       lesson || request === null || (!request && voice) || ranHere(request);
-    if (here) request = null;
-    else if (request && !guard.lost) request.inspect = true;
+    // An unconfirmed scroll is recoverable: carry on by itself from a
+    // fresh screenshot with the saved task, without replaying the
+    // scroll. Other unconfirmed actions (type, press, click) stay
+    // inspect-only, so nothing is typed or clicked twice. A spoken
+    // task whose in-memory request was cleared is restored from disk
+    // by scheduleAutoResume, so it must not dead-end on OK either.
+    const scroll =
+      guard.reason === "scroll" && !lesson && !ranHere(request);
+    let resumed = false;
+    if (scroll && !guard.lost) {
+      resumed = scheduleAutoResume(
+        "I couldn’t confirm the scroll. Check whether you reached the edge or move the pointer over the list.",
+      );
+      if (resumed)
+        noteProgress(
+          "Paused: a scroll could not be confirmed. Look at the screen first; do not repeat the same scroll blindly.",
+        );
+    }
+    if (here && !resumed) request = null;
+    else if (request && !guard.lost && !resumed) request.inspect = true;
     if (guard.lost) noteProgress("Paused: the target changed.");
     message =
       guard.lost && !here
         ? paused(tr("Paused · The target changed. Ask again."))
-        : unsure(tr, guard.reason, !here);
+        : unsure(tr, guard.reason, !here || resumed);
     // Carry on by itself from a fresh screenshot; Stop still stops.
     if (guard.lost && !here)
       scheduleAutoResume("Paused · The target changed. Ask again.");
