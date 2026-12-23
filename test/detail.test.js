@@ -38,7 +38,7 @@ test("the Linux compositor crops the native pixels inwards before resizing", () 
   const shot = compositorDetail(picture(log), box);
   assert.deepEqual(log, [
     { resize: { width: 1440 } },
-    { width: 1440, height: 810, quality: 78 },
+    { width: 1440, height: 810, quality: 70 },
     { crop: { x: 2308, y: 543, width: 767, height: 323 } },
     { width: 767, height: 323, quality: 92 },
   ]);
