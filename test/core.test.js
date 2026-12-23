@@ -1,7 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
-const { validate, local } = require("../app/commands");
+const {
+  validate,
+  validateModel,
+  droppedNote,
+  maxSteps,
+  tool,
+  local,
+} = require("../app/commands");
 const Live = require("../app/realtime");
 class Socket extends EventEmitter {
   readyState = 0;
@@ -313,4 +320,54 @@ test("Realtime checks for replays from earlier rounds before running the rest of
     assert.equal(events.filter(Array.isArray).length, early ? 2 : 1);
     assert.equal(ws.sent.length, sent);
   }
+});
+test("an oversized model batch runs its first 8 actions and notes the rest", () => {
+  const type = (text) => ({ action: "type", text, effect: "none" });
+  const steps = Array.from({ length: 12 }, (_, i) => type("cell " + i));
+  const batch = validateModel(steps);
+  assert.equal(batch.length, maxSteps);
+  assert.deepEqual(
+    batch.map((s) => s.text),
+    steps.slice(0, maxSteps).map((s) => s.text),
+  );
+  assert.equal(batch.dropped, 4);
+  assert.match(
+    droppedNote(batch),
+    /Only the first 8 of 12 actions .* other 4 were not executed/,
+  );
+  assert.equal(droppedNote(validateModel([type("one")])), "");
+  // Safety checks still cover every action that runs: a bad step or a
+  // missing effect inside the first 8 stops the whole batch.
+  assert.throws(
+    () =>
+      validateModel([
+        ...steps.slice(0, 7),
+        { action: "scroll", dy: 9999, effect: "none" },
+        type("extra"),
+      ]),
+    /Invalid scroll amount/,
+  );
+  assert.throws(
+    () =>
+      validateModel(
+        [...steps.slice(0, 8), type("extra")].with(3, {
+          action: "type",
+          text: "x",
+        }),
+      ),
+    /invalid response/,
+  );
+  // Dropped steps are discarded unexecuted, even a sensitive one.
+  const safe = validateModel([
+    ...steps.slice(0, 8),
+    { action: "click", x: 1, y: 1, effect: "pay" },
+  ]);
+  assert.equal(safe.length, maxSteps);
+  assert.equal(safe.dropped, 1);
+  // Empty or non-list calls still fail; auto-resume carries those on.
+  assert.throws(() => validateModel([]), /Expected 1–8 actions/);
+  assert.throws(() => validateModel(undefined), /Expected 1–8 actions/);
+  // The model is told the limit, and to send fewer when typing a table.
+  assert.match(tool.description, /Never send more than 8 actions/);
+  assert.match(tool.description, /spreadsheet, table or form, send fewer/);
 });

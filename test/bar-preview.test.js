@@ -477,11 +477,27 @@ test("the bar waits while a question is open, whatever else arrives", async () =
   assert.equal(get("stop").hidden, false);
   await ui("review", false);
   await ui("status", "Typing");
-  assert.equal(get("words").textContent, "Typing");
+  // No per-action narration: the bar only says Working.
+  assert.equal(get("words").textContent, "Working");
   await ui("busy", false);
   assert.equal(get("prompt").hidden, false);
   // Nothing the bar can send answers the question.
   assert.deepEqual(sent, []);
+});
+
+test("the bar shows no per-step narration, only Working then the answer", async () => {
+  const { get, ui, text } = loadBar();
+  await ui("busy", true);
+  for (const step of ["Clicking", "Typing", "Scrolling", "Opening CapCut"]) {
+    await ui("status", step);
+    assert.equal(get("words").textContent, "Working");
+  }
+  await ui("answering", "Now I will enter the next row…");
+  assert.equal(get("words").textContent, "Working");
+  assert.equal(get("sheet").hidden, true);
+  await ui("end", { kind: "reply", text: "Done. Total is 42." });
+  assert.match(text("sheet"), /Total is 42/);
+  await ui("busy", false);
 });
 
 test("a message names its way out and the bar only reports which button it was", async () => {

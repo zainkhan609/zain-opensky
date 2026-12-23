@@ -741,7 +741,7 @@ test("a corrected launch cannot survive Stop or repeat a failed action", async (
   assert.equal(failing.server.messages.at(-1).method, "turn/start");
 });
 
-test("a later oversized call preserves the first successful shortcut", async () => {
+test("a later oversized call runs its first 8 actions after a shortcut", async () => {
   const { bot, events } = client();
   const down = { action: "press", effect: "none", text: "down" };
   await bot.ask("Go down and mark the icon");
@@ -754,9 +754,10 @@ test("a later oversized call preserves the first successful shortcut", async () 
     }),
   );
   const { result } = bot.server.messages.at(-1);
+  assert.equal(result.success, true);
   assert.match(
     result.contentItems[0].text,
-    /this call.*Do not repeat earlier actions/,
+    /Only the first 8 of 9 actions .* other 1 were not executed/,
   );
   const label = {
     action: "label",
@@ -766,7 +767,15 @@ test("a later oversized call preserves the first successful shortcut", async () 
     text: "Here",
   };
   await bot.receive(desktopCall(3, label));
-  assert.deepEqual(events, ["frame", [down], "frame", [label], "frame"]);
+  assert.deepEqual(events, [
+    "frame",
+    [down],
+    "frame",
+    Array(8).fill(down),
+    "frame",
+    [label],
+    "frame",
+  ]);
 });
 
 test("a correction needs a new call ID and a current target", async () => {
@@ -957,7 +966,7 @@ test("ChatGPT can add a missing effect once, and nothing runs before that", asyn
   assert.deepEqual(events, ["frame", [{ ...box, effect: "none" }], "frame"]);
   await assert.rejects(bot.receive(call(3, [box])), /invalid response/);
 });
-test("ChatGPT can correct an oversized batch once before any actions run", async () => {
+test("ChatGPT oversized batch runs its first 8 actions, not an error", async () => {
   const { bot, events } = client();
   await bot.ask("play");
   const moves = Array.from({ length: 8 }, () => ({
@@ -975,22 +984,18 @@ test("ChatGPT can correct an oversized batch once before any actions run", async
     },
   };
   await bot.receive(oversized);
-  assert.deepEqual(events, ["frame"]);
+  // The first 8 actions ran; the wait past the limit was discarded.
+  assert.deepEqual(events, ["frame", moves, "frame"]);
   const { id, result } = bot.server.messages.at(-1);
   assert.equal(id, oversized.id);
-  assert.equal(result.success, false);
+  assert.equal(result.success, true);
   assert.match(
     result.contentItems[0].text,
-    /at most 8 actions including waits/,
+    /Only the first 8 of 9 actions .* other 1 were not executed/,
   );
-  await bot.receive({
-    ...tool,
-    id: 2,
-    params: { ...tool.params, arguments: { steps: moves } },
-  });
-  assert.deepEqual(events, ["frame", moves, "frame"]);
-  await assert.rejects(bot.receive({ ...oversized, id: 3 }), /Expected 1–8/);
-  assert.deepEqual(events, ["frame", moves, "frame"]);
+  // A second oversized batch in the same turn behaves the same way.
+  await bot.receive({ ...oversized, id: 3 });
+  assert.deepEqual(events, ["frame", moves, "frame", moves, "frame"]);
 });
 test("local speech segmentation rejects short noises and sends a WAV after pause", () => {
   const clips = [];

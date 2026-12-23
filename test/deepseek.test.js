@@ -215,9 +215,9 @@ function desktop(id, steps) {
   });
 }
 
-test("DeepSeek can correct the batch size once on the original screen", async () => {
+test("DeepSeek can correct an empty batch once on the original screen", async () => {
   const step = { action: "scroll", dy: 90, effect: "none" };
-  for (const invalid of [[], Array(9).fill(step)]) {
+  for (const invalid of [[]]) {
     const requests = [],
       actions = [],
       answers = [];
@@ -245,6 +245,30 @@ test("DeepSeek can correct the batch size once on the original screen", async ()
     assert.match(requests[1].at(-1).text, /1 to 8/);
     assert.equal(requests[2].at(-1).image_url.url, "frame-2");
   }
+});
+
+test("DeepSeek oversized batch runs its first 8 actions, not an error", async () => {
+  const step = { action: "scroll", dy: 90, effect: "none" };
+  const requests = [],
+    actions = [],
+    answers = [];
+  await client(
+    async (_, init) => {
+      requests.push(init.body);
+      return requests.length === 1
+        ? desktop("big", Array(9).fill(step))
+        : reply({ content: "Done" });
+    },
+    {
+      bind: (frame) => (steps) => void actions.push({ frame, steps }),
+      done: (answer) => answers.push(answer),
+    },
+  ).ask("Scroll down");
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].steps.length, 8);
+  assert.match(requests[1], /Only the first 8 of 9 actions/);
+  assert.match(requests[1], /other 1 were not executed/);
+  assert.deepEqual(answers, ["Done"]);
 });
 
 test("DeepSeek must submit a fresh list when steps are missing or text", async () => {

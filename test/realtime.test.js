@@ -463,3 +463,21 @@ test("Realtime restricts a control click to the opted-in screen binding", async 
     client.close();
   }
 });
+
+test("instructions never refuse complex spreadsheet or accounting work", () => {
+  for (const text of [Live.instructions, Live.quickInstructions]) {
+    assert.match(text, /Never refuse or give up because a task is complex/);
+    assert.match(text, /Break it into small steps and keep going/);
+    assert.match(text, /read the whole question carefully/);
+    assert.match(text, /using formulas, with clear headings and workings/);
+    assert.match(text, /check totals and cross-totals/);
+    assert.match(text, /write your assumption in the sheet and continue/);
+  }
+});
+
+test("instructions act silently without narrating each step", () => {
+  for (const text of [Live.instructions, Live.quickInstructions]) {
+    assert.match(text, /Act silently: never announce, narrate or describe each step/);
+    assert.match(text, /only speak or write the final result/);
+  }
+});
