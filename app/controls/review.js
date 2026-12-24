@@ -28,7 +28,7 @@ function placeOf({ width, height }, step, area) {
       height: Math.min(height, bottom) - top,
     };
   }
-  return step.action.includes("click")
+  return step.action.includes("click") || step.action === "drag"
     ? around({ width, height }, step, clickPatch)
     : null;
 }
@@ -239,7 +239,7 @@ const wait = 24000;
 const settle = 400;
 
 function pictureOf(step, frame, item) {
-  if (step.action.includes("click")) {
+  if (step.action.includes("click") || step.action === "drag") {
     const marker = {};
     const picture = region(frame, step, marker).toDataURL();
     // Ring the whole control when its size is known.

@@ -44,14 +44,18 @@ function expectedState(step, control) {
 }
 function needsReview(step) {
   // A control's name comes from the active app and cannot establish intent.
-  if (step.action.includes("click")) return true;
+  if (step.action.includes("click") || step.action === "drag") return true;
   if (step.action === "press") return !safeKey.test(step.text);
   return ["record", "copy_region", "type"].includes(step.action);
 }
 const mutates = (s) =>
   s.action.includes("click") ||
-  ["type", "press", "scroll", "open"].includes(s.action);
-function signature({ action, x, y, dy, text }, item) {
+  ["type", "press", "scroll", "open", "drag"].includes(s.action);
+function signature({ action, x, y, x2, y2, dy, text }, item) {
+  if (action === "drag")
+    return Number.isFinite(x) && Number.isFinite(y)
+      ? { action, x, y, x2, y2 }
+      : JSON.stringify([action]);
   if (action.includes("click")) {
     if (!item) {
       return Number.isFinite(x) && Number.isFinite(y)
@@ -69,7 +73,10 @@ function repeats(attempt, retry) {
   return (
     attempt.action === retry.action &&
     Math.abs(attempt.x - retry.x) < 5 &&
-    Math.abs(attempt.y - retry.y) < 5
+    Math.abs(attempt.y - retry.y) < 5 &&
+    (attempt.action !== "drag" ||
+      (Math.abs(attempt.x2 - retry.x2) < 5 &&
+        Math.abs(attempt.y2 - retry.y2) < 5))
   );
 }
 const asClick = ({ x, y }) => ({ action: "click", x, y });
@@ -655,12 +662,19 @@ class Guard {
     return !!this.awaited && !this.lost;
   }
   // The AI can finish before an app reacts, and a split-screen spreadsheet
-  // can take seconds to redraw. Give it up to three seconds before saying
-  // that nobody can tell. This sends nothing.
+  // can take seconds to redraw. Give a changing screen up to three
+  // seconds before saying that nobody can tell. But a screen that has
+  // stopped changing is not going to show the result by being watched:
+  // three identical pictures in a row end the wait early, so the task
+  // carries on from a fresh screenshot instead of sitting on "Working"
+  // for the full three seconds after every unconfirmed step. This
+  // sends nothing.
   async late() {
     const { observation, signal } = this;
     const until = performance.now() + 3000;
     let last = null;
+    let previous = null;
+    let stable = 0;
     while (this.uncertain) {
       const frame = await this.read();
       if (signal.aborted || observation !== this.observation) return;
@@ -668,8 +682,11 @@ class Guard {
       // The bar can still be fading out of one picture. A result stays.
       if (seen === "certain" || (seen && last)) this.notice(frame);
       last = seen;
+      stable = frame && frame === previous ? stable + 1 : 0;
+      previous = frame;
+      if (!seen && stable >= 2) return;
       if (performance.now() >= until + (seen ? 200 : 0)) return;
-      if (this.uncertain) await this.delay(seen ? 120 : 200);
+      if (this.uncertain) await this.delay(seen ? 120 : 150);
     }
   }
   takeFrame() {
@@ -712,8 +729,9 @@ class Guard {
     // knows who has the keyboard and the screen changed.
     if (this.unplaced && keys(step) && needsReview(step)) redrawn(step);
     const click = step.action.includes("click");
+    const drag = step.action === "drag";
     let item =
-      click && step.x != null && observation
+      (click || drag) && step.x != null && observation
         ? hit(await (observation.map ??= this.map()), step.x, step.y)
         : null;
     signal.throwIfAborted();
@@ -724,11 +742,14 @@ class Guard {
     )
       stale();
     if (
-      click &&
+      (click || drag) &&
       this.scope?.active &&
       (!centerButton(step, item) || background)
     )
       throw Error(unsupported);
+    // A drag needs the real pointer in the foreground window; there is
+    // no background-button equivalent for press-move-release.
+    if (drag && background) throw Error(needsFocus);
     if (background) {
       // No global pointer fallback, even if the helper times out. A person
       // may have switched apps since the picture, so bind that same button
@@ -1325,7 +1346,11 @@ class Guard {
     const { placed } = this;
     this.placed = null;
     // They choose where the next keys go.
-    if (step.action.includes("click") || step.action === "open")
+    if (
+      step.action.includes("click") ||
+      step.action === "open" ||
+      step.action === "drag"
+    )
       this.unplaced = false;
     // Any other input can send the words or open another conversation.
     if (!["type", "scroll"].includes(step.action)) this.typed = null;
@@ -1348,7 +1373,7 @@ class Guard {
       return frame;
     };
     const local =
-      step.action.includes("click") &&
+      (step.action.includes("click") || step.action === "drag") &&
       Number.isFinite(step.x) &&
       Number.isFinite(step.y);
     const scrolling =

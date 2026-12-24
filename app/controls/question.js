@@ -51,6 +51,7 @@ const verbs = {
   click: "Click “{name}”?",
   double_click: "Double-click “{name}”?",
   right_click: "Right-click “{name}”?",
+  drag: "Drag “{name}”?",
 };
 function question(
   { step, item, kind, app, words = "", hand, browser },
