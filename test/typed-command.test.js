@@ -199,7 +199,7 @@ function loadCommand(t, Client, driver = {}, cursor, options = {}) {
   return submit;
 }
 
-test("a late typed command failure cannot stop its replacement", async (t) => {
+test("typed words while working steer, and a late failure cannot stop them", async (t) => {
   const attempts = [];
   const errors = [];
   let restartOnAsk = false;
@@ -220,20 +220,25 @@ test("a late typed command failure cannot stop its replacement", async (t) => {
   const command = loadCommand(t, Client);
   const first = command({}, "Describe this picture");
   await tick();
+  // Typing while working steers the task instead of replacing it:
+  // the turn restarts with both instructions combined.
   const second = command({}, "Describe the other picture");
-  await tick();
+  for (let i = 0; i < 50 && attempts.length < 2; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(attempts.length, 2);
   attempts[0].reject(Error("stale"));
   await first;
   assert.deepEqual(errors, []);
   attempts[1].reject(Error("current"));
   await second;
+  for (let i = 0; i < 20 && !errors.length; i++) await tick();
   assert.deepEqual(errors, ["current"]);
 
   // OpenAI Realtime interrupts synchronously at the start of ask().
   restartOnAsk = true;
   const third = command({}, "Describe the last picture");
-  await tick();
+  for (let i = 0; i < 50 && attempts.length < 3; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
   attempts[2].reject(Error("current after restart"));
   await third;
   assert.deepEqual(errors, ["current", "current after restart"]);
@@ -281,13 +286,19 @@ test("only a held Enter waits and takeover prevents dispatch", async (t) => {
   change = () => (held = false);
   await command({}, "Describe the third picture");
   // A button submit may have no foreground window as the bar blurs.
+  // Typed while the third is still working, the fourth steers it:
+  // one combined turn, not a replacement.
   active = null;
   await command({}, "Describe the fourth picture");
+  for (let i = 0; i < 50 && attempts.length < 2; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(checks, [false, true, false, shared, false, false]);
-  assert.deepEqual(attempts, [
-    "Describe the third picture",
-    "Describe the fourth picture",
-  ]);
+  assert.equal(attempts[0], "Describe the third picture");
+  assert.match(attempts[1], /Describe the third picture/);
+  assert.match(
+    attempts[1],
+    /Update from the user while working: Describe the fourth picture/,
+  );
 });
 
 test("Stop during a Linux scroll result prevents further reads and input, a moving mouse doesn’t", async (t) => {

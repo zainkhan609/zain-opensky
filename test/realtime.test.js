@@ -151,6 +151,28 @@ test("a late capture failure cannot close a replacement voice turn", async () =>
   );
 });
 
+test("speaking while working steers without cancelling the task", async () => {
+  let cancelled = 0,
+    steered = 0;
+  const { client, ws, errors } = setup({
+    cancel: () => cancelled++,
+    steer: () => steered++,
+  });
+  ws.open();
+  await client.ask("sheet may solve karo");
+  cancelled = 0;
+  ws.emit(
+    "message",
+    JSON.stringify({ type: "input_audio_buffer.speech_started" }),
+  );
+  await tick();
+  // Only the superseded model response is dropped; the task and
+  // epoch carry on for the steering words.
+  assert.equal(cancelled, 0);
+  assert.equal(steered, 1);
+  assert.ok(ws.sent.some((e) => e.type === "response.cancel"));
+  assert.deepEqual(errors, []);
+});
 test("a failed preview still closes the current voice turn", async () => {
   const { ws, errors } = setup({
     frame: async () => {
@@ -494,7 +516,10 @@ test("instructions never ask questions during a task", () => {
 
 test("instructions act silently without narrating each step", () => {
   for (const text of [Live.instructions, Live.quickInstructions]) {
-    assert.match(text, /Act silently: never announce, narrate or describe each step/);
+    assert.match(
+      text,
+      /Act silently: never announce, narrate or describe each step/,
+    );
     assert.match(text, /only speak or write the final result/);
   }
 });

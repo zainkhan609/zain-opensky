@@ -507,6 +507,34 @@ test("tool cancellation aborts in-flight work and late tool feedback", async (t)
   assert(!ws.sent.some((e) => e.toolResponse));
   assert.deepEqual(errors, []);
 });
+test("speaking while working steers instead of cancelling the task", async (t) => {
+  let release,
+    steered = 0;
+  const heard = [];
+  const { bot, cancelled, answers, errors, status } = setup(t, "gemini", {
+    act: () => new Promise((resolve) => (release = resolve)),
+    steer: () => steered++,
+    heard: (text) => heard.push(text),
+  });
+  const ws = await start(bot);
+  await bot.ask("sheet may solve karo");
+  ws.message({ toolCall: { functionCalls: [call] } });
+  bot.audio(Buffer.alloc(640));
+  // Zain speaks mid-task: keep working and listen, do not cancel.
+  ws.message({ voiceActivity: { type: "ACTIVITY_START" } });
+  ws.message({
+    serverContent: { inputTranscription: { text: "total bi likho" } },
+  });
+  ws.message({ toolCallCancellation: { ids: ["one"] } });
+  assert.equal(cancelled(), 0);
+  assert.equal(steered, 1);
+  assert.ok(status.includes("Listening…"));
+  assert.deepEqual(heard, ["total bi likho"]);
+  assert.deepEqual(answers, []);
+  assert.deepEqual(errors, []);
+  release("Executed");
+  await flush();
+});
 test("Stop discards in-flight frames, pending setup and later socket events", async (t) => {
   let release;
   const { bot, actions } = setup(t, "gemini", {
