@@ -163,6 +163,9 @@ const {
   reviewCount,
 } = require("./controls/review");
 const { paste } = require("./paste");
+const { StallWatchdog } = require("./watchdog");
+const { isBulkGrid } = require("./bulk-text");
+const { performDrag } = require("./drag");
 const { createShare, WorkScreen } = require("./share");
 const { Login, LOGIN_FLAG } = require("./login");
 const { trustSystem } = require("./certificates");
@@ -350,6 +353,33 @@ const paused = (message) => ({
 // taking control cancels the wait, and repeated pauses with no progress
 // fall back to the Paused sheet.
 const autoResume = new AutoResume();
+// Watchdog for a bar stuck on "Working": real progress (a turn
+// starting, a screenshot, a batch, a step) beats it; streamed
+// commentary does not. Twenty-five seconds with none of that while
+// busy cancels the stalled turn and carries on by itself from a
+// fresh screenshot with the saved task and progress notes — the
+// auto-resume cap bounds repeats, so it cannot loop forever.
+// Local models think far longer, so they get a longer limit.
+// Waiting on a review question or listening is never a stall.
+const watchdog = new StallWatchdog({
+  limitMs: 25000,
+  active: () => busy && !reviewing() && !hearing,
+  onStall: () => {
+    if (!busy) return;
+    noteProgress(
+      "Paused: working stalled with no progress. Look at the fresh screen first, continue from where it stopped without repeating finished steps, and prefer one bulk tab-and-newline type block for tables or one drag for timeline work instead of many small steps.",
+    );
+    stop("Paused · Working stalled. Ask to continue.");
+  },
+});
+function beat() {
+  watchdog.setLimit(
+    ["here", "ollama", "studio", "minicpm"].includes(provider())
+      ? 90000
+      : 25000,
+  );
+  watchdog.beat();
+}
 let autoResumeTimer;
 function cancelAutoResume() {
   clearTimeout(autoResumeTimer);
@@ -1999,6 +2029,7 @@ function cancel({ keepWarm = true } = {}) {
   if (!numbers.active) clearOverlay();
 }
 function stop(message = "") {
+  watchdog.stop();
   if (!message) {
     // An explicit Stop also forgets the task and any automatic carry-on.
     cancelAutoResume();
@@ -2068,6 +2099,7 @@ function listeningTip() {
 const ranHere = (request) =>
   !!request && (request.number !== undefined || isWorkflow(request.text));
 function finish(message, kind = "done") {
+  watchdog.stop();
   clearThinkingBar();
   if (guard.unverified || guard.unverifiedClick) {
     kind = "notice";
@@ -2515,6 +2547,14 @@ function alreadyThere(name) {
 // notes for task memory are saved separately and never displayed here.
 function progress(text) {
   if (text === "Listening…") return ui("listening");
+  // A turn starting is progress; streamed reply text is not, or a
+  // trickling model could hold "Working" forever.
+  if (
+    /^(Thinking|Looking|Checking|Reconnecting|Connecting|Transcribing)/.test(
+      text,
+    )
+  )
+    beat();
   status(tr("Working"));
 }
 let executing;
@@ -2546,6 +2586,7 @@ function countInput() {
   counting.unref?.();
 }
 async function act(steps, localOnly = false, checkCapture) {
+  beat();
   validate(steps);
   if (!steps.every((s) => ["label", "line", "box", "wait"].includes(s.action)))
     acted = true;
@@ -2731,6 +2772,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
   let background = false,
     physical = false,
     away = false,
+    dragHeld = false,
     // On Linux, the shared pointer is Opensky's until this step is done.
     steering = false;
   let atApp,
@@ -2790,6 +2832,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     return true;
   };
   for (const [index, step] of steps.entries()) {
+    beat();
     Object.assign(progress, { index, result });
     await soundsClear(signal);
     away = background = physical = false;
@@ -2806,7 +2849,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     }
     const a = s.action;
     if (token !== epoch) throw Error("Cancelled");
-    const pointerInput = a.includes("click") || a === "scroll";
+    const pointerInput = a.includes("click") || a === "scroll" || a === "drag";
     physical = pointerInput || ["press", "type", "move", "open"].includes(a);
     if (voice && ownPointer && driver.typing()) guard.concurrent = true;
     // Without a place, it means where the person is pointing.
@@ -2867,7 +2910,8 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     // X11 window. A click, launch or key can intentionally change focus.
     if (typedIn && target && target !== typedIn)
       throw Error("Paused · The target changed. Ask again.");
-    if (a.includes("click") || a === "open" || a === "press") typedIn = null;
+    if (a.includes("click") || a === "open" || a === "press" || a === "drag")
+      typedIn = null;
     // A wait or a workflow lookup can separate the launch from the first
     // input. Check the app again once that input has its own target.
     if (physical && atApp) {
@@ -2909,7 +2953,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
           background,
         });
     if (token !== epoch) throw Error("Cancelled");
-    if (windowOnly.active && a === "click" && !before.pressed)
+    if (windowOnly.active && (a === "click" || a === "drag") && !before.pressed)
       throw Error(unsupported);
     if (background && !before.pressed) throw Error(needsFocus);
     let arrived = false,
@@ -2991,6 +3035,59 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     }
     if (["label", "box", "line"].includes(a)) {
       mark(s);
+      continue;
+    }
+    if (a === "drag") {
+      // Press-move-release for timeline clips, trim edges, sliders
+      // and selections. The start was already reviewed and bound by
+      // guard.before like a click; recheck it, then drag in small
+      // steps the app can follow, checking Stop/takeover between
+      // steps. performDrag always releases the button. The drag is
+      // never replayed blindly: guard.after verifies it, and an
+      // unconfirmed drag carries on from a fresh screenshot.
+      if (mac && !trusted()) throw Error(needsAccess);
+      const endPoint = gridPoint(bounds, { x: s.x2, y: s.y2 });
+      if (split) checkPoint(endPoint);
+      const toDriver = (place) =>
+        ownPointer
+          ? pointer.toScreen(place)
+          : compositor
+            ? place
+            : screen.dipToScreenPoint(place);
+      if (ownPointer) await pointer.free(check);
+      if (visibility.park(windows ? screen.screenToDipPoint(p) : p))
+        await delay(35);
+      if (!localOnly) await guard.recheck(before, s);
+      await check();
+      starts({ clicks: 1 });
+      tapPointer();
+      await performDrag({
+        from: p,
+        to: endPoint,
+        check,
+        delay,
+        move: async (place) => {
+          last = place;
+          const at = toDriver(place);
+          if (driver.dragTo && dragHeld) await driver.dragTo(at);
+          else await driver.move(at);
+        },
+        button: async (down, place) => {
+          dragHeld = down;
+          await driver.button(down, toDriver(place));
+          if (down) hand.at = performance.now();
+          driver.clicks?.();
+        },
+      }).finally(() => {
+        dragHeld = false;
+      });
+      last = endPoint;
+      arrived = true;
+      steering = false;
+      watchPointer(last);
+      await delay(config.slow ? 250 : 55);
+      await verify();
+      if (guard.unverified) break;
       continue;
     }
     if (a === "copy_region") {
@@ -3189,6 +3286,25 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         },
         send: async () => {
           await driver.paste();
+          await delay(250);
+        },
+      });
+    else if (a === "type" && process.platform === "win32" && isBulkGrid(s.text))
+      // A whole spreadsheet block in one paste: tab-separated columns
+      // and newline-separated rows fill every cell at once, instead
+      // of thousands of paced keystrokes. The clipboard is saved and
+      // put back by paste(), focus is rechecked before sending, and
+      // guard.after verifies the result like any other typing.
+      await paste(s.text.replace(/\r\n?/g, "\n"), {
+        places: [clipboard],
+        ClipboardItem,
+        signal,
+        beforeSend: async () => {
+          await delay(60);
+          await checkKeys();
+        },
+        send: async () => {
+          await driver.press("ctrl+v");
           await delay(250);
         },
       });
@@ -3565,6 +3681,7 @@ function connect() {
         guard.saw(frame, hands);
       if (token !== epoch || count !== reviewCount() || reviewing()) return "";
       if (background !== true) offerStop(token);
+      if (background !== true || working) beat();
       pictures = [frame, ...pictures].slice(0, 2);
       return frame;
     },

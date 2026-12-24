@@ -83,24 +83,36 @@ function asksInsteadOfActing(message, { acted = false } = {}) {
 // starts again; the round limit and repeated-action guard still bound
 // a task that acts but never finishes.
 class AutoResume {
-  constructor({ cap = 5, delays = [800, 1500, 3000, 5000, 8000] } = {}) {
+  constructor({
+    cap = 5,
+    totalCap = 12,
+    delays = [400, 800, 1500, 3000, 5000],
+  } = {}) {
     this.cap = cap;
+    // Acted pauses reset the consecutive count, so without a total
+    // bound a task that acts a little then pauses (or stalls) every
+    // time could sit on "Working" forever. Twelve automatic resumes
+    // per task is generous; after that the Paused sheet decides.
+    this.totalCap = totalCap;
     this.delays = delays;
     this.count = 0;
+    this.total = 0;
   }
 
   // Returns how long to wait before resuming, or null when the person
   // should decide (show Paused with Carry on instead).
   notePause({ acted = false } = {}) {
     if (acted) this.count = 0;
-    if (this.count >= this.cap) return null;
+    if (this.count >= this.cap || this.total >= this.totalCap) return null;
     const delay = this.delays[Math.min(this.count, this.delays.length - 1)];
     this.count++;
+    this.total++;
     return delay;
   }
 
   reset() {
     this.count = 0;
+    this.total = 0;
   }
 }
 

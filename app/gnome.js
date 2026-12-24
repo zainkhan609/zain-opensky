@@ -406,6 +406,8 @@ function gnome(options) {
         button: button === "right" ? "right" : "left",
         count,
       }),
+    button: (down, { x, y }) =>
+      portal.call("button", { x, y, button: "left", down }),
     async scroll(dy) {
       if (!dy) return;
       const steps = Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 100));

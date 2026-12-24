@@ -95,6 +95,13 @@ function quartz() {
     // The same for keys. What Opensky types isn't in here.
     strokes: () => counter(1, 10),
     move: (p) => emit(mouse(null, 5, p, 0)),
+    // Press/release and move-with-button-held, for dragging clips,
+    // sliders and selections. CGEvent types: 1 left down, 2 left up,
+    // 6 left dragged (a plain move, type 5, is not a drag).
+    button(down, p) {
+      emit(mouse(null, down ? 1 : 2, p, 0));
+    },
+    dragTo: (p) => emit(mouse(null, 6, p, 0)),
     click(p, button, count) {
       const right = button === "right";
       for (let i = 1; i <= count; i++)
@@ -400,6 +407,13 @@ function windows() {
         throw Error("Windows blocked input to this window.");
     },
     scroll: (dy) => mouse(2048, 0, 0, -dy >>> 0, 0),
+    // Press/release the left button at the current cursor, for
+    // dragging. mouse_event flags: 0x0002 left down, 0x0004 left up.
+    // The caller moves first and keeps checking focus/takeover
+    // between steps; a blocked press is reported like a click.
+    button(down) {
+      mouse(down ? 0x0002 : 0x0004, 0, 0, 0, 0);
+    },
     key: (code, down) => key(code, down),
     type(value) {
       for (let i = 0; i < value.length; i++)

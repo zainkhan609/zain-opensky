@@ -2,6 +2,8 @@ const { quickCommand, withoutTrailingPunctuation } = require("./languages");
 const { shortcut } = require("./shortcuts");
 const { windowsApps, isWindowsAppName } = require("./windows-apps");
 const { websiteURL } = require("./website");
+const { bulkGridHint } = require("./bulk-text");
+const { dragHint } = require("./drag");
 const folders = ["desktop", "downloads", "documents", "pictures", "videos"];
 const programs = {
   calendar: ["Calendar", "outlookcal:"],
@@ -320,6 +322,7 @@ const actions = [
   "open",
   "move",
   "click",
+  "drag",
   "double_click",
   "right_click",
   "scroll",
@@ -338,7 +341,7 @@ const maxSteps = 8;
 const tool = {
   type: "function",
   name: "desktop",
-  description: `Perform 1–${maxSteps} ordered actions per call, including waits. Never send more than ${maxSteps} actions in one call. For typing into a spreadsheet, table or form, send fewer — one row or a few cells — then inspect the new screen before continuing. All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch.`,
+  description: `Perform 1–${maxSteps} ordered actions per call, including waits. Never send more than ${maxSteps} actions in one call. ${bulkGridHint} ${dragHint} All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch.`,
   parameters: {
     type: "object",
     required: ["steps"],
@@ -354,6 +357,8 @@ const tool = {
             action: { type: "string", enum: actions },
             x: number,
             y: number,
+            x2: number,
+            y2: number,
             w: number,
             h: number,
             text: {
@@ -474,7 +479,7 @@ function validate(steps) {
   for (const s of steps) {
     if (!s || usesReference(s) || !actions.includes(s.action))
       throw Error("Unsupported action");
-    const { action: a, x, y, w, h } = s;
+    const { action: a, x, y, x2, y2, w, h } = s;
     if (
       ["open", "type", "press", "label"].includes(a) &&
       (typeof s.text !== "string" || !s.text || s.text.length > 5000)
@@ -497,6 +502,14 @@ function validate(steps) {
         s.text = url;
       }
     }
+    if (
+      a === "drag" &&
+      (![x, y, x2, y2].every(
+        (n) => Number.isFinite(n) && n >= 0 && n <= 1000,
+      ) ||
+        Math.hypot(x2 - x, y2 - y) < 1)
+    )
+      throw new InvalidPosition("Invalid drag");
     if (a === "press") {
       s.text = normalizeShortcut(s.text);
       if (!chordOnly.test(s.text))
@@ -510,7 +523,7 @@ function validate(steps) {
     )
       throw Error("Record 1–15 seconds");
     if (
-      ["move", "label", "line", "box", "copy_region"].includes(a) ||
+      ["move", "drag", "label", "line", "box", "copy_region"].includes(a) ||
       x != null ||
       y != null
     ) {

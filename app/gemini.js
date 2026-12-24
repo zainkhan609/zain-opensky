@@ -368,7 +368,7 @@ class Gemini {
       }
       this.fail("Gemini Live timed out. Start again to retry.");
     };
-    this.timer = setTimeout(expire, 45000);
+    this.timer = setTimeout(expire, 30000);
   }
   async ask(text) {
     if (this.closed) return;

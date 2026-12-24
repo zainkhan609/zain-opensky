@@ -695,6 +695,22 @@ class Desktop:
             for state in (1, 0):
                 self.notify("NotifyPointerButton", "(oa{sv}iu)", button, state)
 
+    def button(self, message):
+        # Press/release for dragging. A press must land on the
+        # confirmed pointer position, like a click; a release always
+        # goes out so the button is never left held down.
+        if message.get("down"):
+            target = (message["x"], message["y"])
+            if self.pending_move is not None or not self.confirmed(target):
+                raise RuntimeError("Paused. The pointer moved off target.")
+        button = BUTTONS[message["button"]]
+        self.notify(
+            "NotifyPointerButton",
+            "(oa{sv}iu)",
+            button,
+            1 if message.get("down") else 0,
+        )
+
     def scroll(self, message):
         self.notify(
             "NotifyPointerAxisDiscrete", "(oa{sv}ui)", 0, int(message["steps"])
@@ -751,6 +767,7 @@ COMMANDS = (
     "settle",
     "move",
     "click",
+    "button",
     "scroll",
     "press",
     "typable",

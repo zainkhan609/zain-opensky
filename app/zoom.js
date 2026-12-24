@@ -75,7 +75,7 @@ function translate(step, crop, bounds) {
   const mark = ["box", "line"].includes(step.action);
   if (
     !mark &&
-    !["move", "click", "double_click", "right_click", "label"].includes(
+    !["move", "click", "double_click", "right_click", "drag", "label"].includes(
       step.action,
     )
   )
@@ -86,6 +86,17 @@ function translate(step, crop, bounds) {
     x: x + (step.x * w) / 1000,
     y: y + (step.y * h) / 1000,
   };
+  if (step.action === "drag") {
+    if (![step.x2, step.y2].every(Number.isFinite))
+      throw Error("Invalid position");
+    point.x2 = x + (step.x2 * w) / 1000;
+    point.y2 = y + (step.y2 * h) / 1000;
+    if (
+      !inside(point.x2, x, w, bounds?.width) ||
+      !inside(point.y2, y, h, bounds?.height)
+    )
+      throw Error("Invalid position");
+  }
   if (mark) {
     point.w = Math.min((step.w * w) / 1000, 1000 - point.x);
     point.h = Math.min((step.h * h) / 1000, 1000 - point.y);
