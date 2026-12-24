@@ -485,5 +485,7 @@ test("something that passes through one picture isn't a late result", async (t) 
   t.mock.method(performance, "now", () => time);
   await guard.late();
   assert.equal(guard.unverified, true);
-  assert(time >= 3000 && time <= 3300, String(time));
+  // The screen stopped changing, so the wait ends early instead of
+  // holding "Working" for the full three seconds.
+  assert(time < 1500, String(time));
 });

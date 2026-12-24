@@ -173,7 +173,7 @@ test("consecutive pauses without progress are capped with backoff", () => {
   const policy = new AutoResume();
   const waits = [];
   for (let i = 0; i < 7; i++) waits.push(policy.notePause());
-  assert.deepEqual(waits, [800, 1500, 3000, 5000, 8000, null, null]);
+  assert.deepEqual(waits, [400, 800, 1500, 3000, 5000, null, null]);
 });
 
 test("a pause after real actions counts as progress", () => {
@@ -182,7 +182,18 @@ test("a pause after real actions counts as progress", () => {
   assert.equal(policy.notePause(), null);
   // The resumed attempt typed into the spreadsheet, then paused again:
   // that is a working task, not a loop, so it may carry on.
-  assert.equal(policy.notePause({ acted: true }), 800);
+  assert.equal(policy.notePause({ acted: true }), 400);
+});
+
+test("acted pauses still cannot resume forever in total", () => {
+  const policy = new AutoResume();
+  // Each attempt acts a little, then pauses: the consecutive count
+  // keeps resetting, but the total bound ends the Working loop.
+  for (let i = 0; i < 12; i++)
+    assert.notEqual(policy.notePause({ acted: true }), null);
+  assert.equal(policy.notePause({ acted: true }), null);
+  policy.reset();
+  assert.equal(policy.notePause({ acted: true }), 400);
 });
 
 test("reset forgets earlier attempts", () => {
@@ -190,7 +201,7 @@ test("reset forgets earlier attempts", () => {
   policy.notePause();
   policy.notePause();
   policy.reset();
-  assert.equal(policy.notePause(), 800);
+  assert.equal(policy.notePause(), 400);
 });
 
 test("a model question instead of acting resumes instead of showing", () => {
@@ -220,14 +231,12 @@ test("answers and safety questions still reach the person", () => {
     "Please sign in first, then I can continue.",
     "What is your API key?",
   ])
-    assert.equal(
-      asksInsteadOfActing(message, { acted: true }),
-      false,
-      message,
-    );
+    assert.equal(asksInsteadOfActing(message, { acted: true }), false, message);
   // Before any action, an answer containing a question mark is shown.
   assert.equal(
-    asksInsteadOfActing("The paper asks: what is netting? It means offsetting."),
+    asksInsteadOfActing(
+      "The paper asks: what is netting? It means offsetting.",
+    ),
     false,
   );
 });

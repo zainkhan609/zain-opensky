@@ -367,7 +367,10 @@ test("an oversized model batch runs its first 8 actions and notes the rest", () 
   // Empty or non-list calls still fail; auto-resume carries those on.
   assert.throws(() => validateModel([]), /Expected 1–8 actions/);
   assert.throws(() => validateModel(undefined), /Expected 1–8 actions/);
-  // The model is told the limit, and to send fewer when typing a table.
+  // The model is told the limit, to paste tables in one bulk block,
+  // and that drag exists for timeline work.
   assert.match(tool.description, /Never send more than 8 actions/);
-  assert.match(tool.description, /spreadsheet, table or form, send fewer/);
+  assert.match(tool.description, /ONE type action/);
+  assert.match(tool.description, /never type cell by cell/);
+  assert.match(tool.description, /drag a clip along a video timeline/);
 });

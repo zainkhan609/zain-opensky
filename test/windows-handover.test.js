@@ -1881,9 +1881,12 @@ test("a final double-click needs a visible result before reporting success", asy
 test("a result can show while the AI is already answering", async (t) => {
   for (const [step, shows, outcome] of [
     [{ ...click, action: "double_click" }, 900, "done"],
-    [{ ...click, action: "double_click" }, 2500, "done"],
+    // A screen that has stopped changing ends the late wait early
+    // instead of holding "Working" for three seconds; in the app the
+    // unconfirmed step then carries on from a fresh screenshot.
+    [{ ...click, action: "double_click" }, 2500, "notice"],
     [{ ...click, action: "double_click" }, Infinity, "notice"],
-    [{ action: "press", text: "enter" }, 2500, "done"],
+    [{ action: "press", text: "enter" }, 2500, "notice"],
     [{ action: "press", text: "enter" }, Infinity, "notice"],
   ]) {
     const desk = working(t);
@@ -1897,8 +1900,7 @@ test("a result can show while the AI is already answering", async (t) => {
     const asked = desk.now;
     await client.done("Opened it");
     assert.deepEqual(ends(desk), [outcome], step.action + shows);
-    // The guard now waits up to three seconds for a slow app to react.
-    assert(desk.now - asked < 3500);
+    assert(desk.now - asked < 1500);
     // Looking again never repeats the step.
     assert.equal(desk.sent.length, 1);
   }
