@@ -3,7 +3,7 @@
 // screen when the prompt appeared, and only runs once that is back.
 const { setTimeout: sleep } = require("node:timers/promises");
 
-const pointer = (a) => a.includes("click") || a === "scroll";
+const pointer = (a) => a.includes("click") || a === "scroll" || a === "drag";
 const keyboard = (a) => a === "type" || a === "press";
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const changed = () => Error("Paused · The target changed. Ask again.");
@@ -56,7 +56,8 @@ async function bindTarget(steps, screen, { signal, review = true } = {}) {
   // step whose target no longer matches stops the batch there, and the rest
   // is bound and approved again. Before that, any mismatch stops the batch.
   const first = bound.findIndex(
-    (s) => s.action.includes("click") || s.action === "open",
+    (s) =>
+      s.action.includes("click") || s.action === "open" || s.action === "drag",
   );
   const later = new Set(first < 0 ? [] : bound.slice(first + 1));
   const focus = async () => {

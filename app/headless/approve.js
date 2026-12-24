@@ -41,13 +41,15 @@ const quote = (text) =>
     /[\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0]/gu,
     escapeCodeUnit,
   );
-const pointer = (a) => a === "move" || a.includes("click") || a === "scroll";
+const pointer = (a) =>
+  a === "move" || a.includes("click") || a === "scroll" || a === "drag";
 
 // Only the fields the runner uses for this action, already validated.
-function describe({ action, x, y, dy, text }) {
+function describe({ action, x, y, x2, y2, dy, text }) {
   return [
     action.replaceAll("_", " "),
     pointer(action) && x != null && `at ${x / 10}% across, ${y / 10}% down`,
+    action === "drag" && `to ${x2 / 10}% across, ${y2 / 10}% down`,
     action === "scroll" && `by ${dy}`,
     ["type", "press", "open", "label"].includes(action) && quote(text),
   ]

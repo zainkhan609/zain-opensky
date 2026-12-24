@@ -10,6 +10,7 @@ const {
 } = require("../input-guard");
 const { wheelRest } = require("../pointer");
 const { createOpen } = require("./open");
+const { performDrag } = require("../drag");
 
 // Both need Electron (desktop capture and the image clipboard).
 const unsupported = ["copy_region", "record"];
@@ -120,7 +121,8 @@ function createRunner({
       // window across the waits in send(), including the last cursor read.
       if (windows && (a === "press" || a === "type"))
         keyTarget = driver.active();
-      const pointerInput = a.includes("click") || a === "scroll";
+      const pointerInput =
+        a.includes("click") || a === "scroll" || a === "drag";
       let observed;
       if (!marks.includes(a) && a !== "open") observed = await check();
       if (marks.includes(a)) {
@@ -176,6 +178,30 @@ function createRunner({
       if (a === "scroll") {
         await check();
         await send("scroll", s.dy);
+      }
+      if (a === "drag") {
+        // Press-move-release, e.g. a timeline clip or trim edge. The
+        // pointer is already at the start from the move above; every
+        // intermediate move and the button go through send(), so
+        // verify/cancel/takeover apply throughout, and the button is
+        // always released.
+        const end = toScreen(bounds, { x: s.x2, y: s.y2 });
+        let held = false;
+        await performDrag({
+          from: last,
+          to: end,
+          check,
+          delay: pause,
+          move: async (place) => {
+            await send(held && driver.dragTo ? "dragTo" : "move", place);
+            last = place;
+          },
+          button: async (down, place) => {
+            held = down;
+            await send("button", down, place);
+          },
+        });
+        last = end;
       }
       if (a === "press") await send("press", s.text, signal);
       // Paced like the app, stopping once the foreground window changes. Each
