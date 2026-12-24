@@ -9,7 +9,6 @@ const {
   droppedNote,
 } = require("./commands");
 const { matchLabel, readWords } = require("./pointing");
-const { isLoud } = require("./speech");
 const { google, router } = require("./gemini-wire");
 const { liveModels } = require("./providers");
 const { googleLocationError } = require("./trouble");
@@ -330,12 +329,10 @@ class Gemini {
     if (this.ws.bufferedAmount > 1024 * 1024)
       return this.fail("Gemini Live upload stalled. Check your connection.");
     this.send(this.wire.audio(data.toString("base64")));
-    // OpenRouter can deliver speech_stopped without a speech_started event.
-    // Cancel a running batch locally while the provider detects the new turn.
-    if (!this.direct && this.turn) {
-      this.loud = isLoud(data) ? this.loud + 1 : 0;
-      if (this.loud >= 4) this.barge();
-    }
+    // Keep working and listen: loud speech during a turn is steering,
+    // never a local cancel. The provider's activity events and the
+    // transcript fragments carry the words; main folds them into the
+    // task. Only an explicit stop word stops the work.
   }
   begin() {
     this.turn?.controller.abort();
@@ -439,12 +436,38 @@ class Gemini {
     }
     if (e.cost != null) this.cost?.(e.cost);
     if (e.started) this.speaking = true;
+    if (e.started || e.interrupted) this.steeringAt = Date.now();
+    if (
+      e.cancelled?.some((id) => this.turn?.pending?.has(id)) &&
+      !(e.started || e.interrupted) &&
+      Date.now() - (this.steeringAt || 0) > 2000
+    ) {
+      // The server cancelled the tool call with no user speech
+      // behind it: abort the in-flight work and its late feedback,
+      // as before. A cancellation that follows the user speaking
+      // is steering, handled below without cancelling the task.
+      this.turn.controller.abort();
+      this.turn = null;
+      clearTimeout(this.timer);
+      this.cancel();
+      return;
+    }
     if (
       e.started ||
       e.interrupted ||
       e.cancelled?.some((id) => this.turn?.pending?.has(id))
     ) {
-      this.barge();
+      // The user is speaking while work is under way. Listen and
+      // steer: do not cancel the task, its batch or the epoch. The
+      // model hears the words in this same session, transcript
+      // fragments reach main's steering queue, and a stop word is
+      // the only thing that stops. Give the turn fresh time so
+      // listening itself never trips the stall deadline.
+      if (this.turn) {
+        if (e.started || e.interrupted) this.steer?.();
+        this.status("Listening…");
+        this.deadline(this.turn);
+      }
       return;
     }
     if (e.spoken && this.streaming) {
@@ -639,14 +662,6 @@ class Gemini {
     } catch (e) {
       if (this.turn === turn) throw e;
     }
-  }
-  barge() {
-    if (!this.turn) return;
-    this.turn.controller.abort();
-    this.turn = null;
-    clearTimeout(this.timer);
-    this.cancel();
-    this.done("Listening…");
   }
   interrupt() {
     this.turn?.controller.abort();

@@ -50,9 +50,14 @@ const {
   languageCatalog,
   languageCode,
   languageInstructions,
-  spokenStop,
   whisperLanguage,
 } = require("./languages");
+const {
+  stopCommand,
+  freshUtterance,
+  combinedTask,
+  STEERED,
+} = require("./steering");
 const {
   LocalCommands,
   folders,
@@ -339,6 +344,82 @@ function noteProgress(note) {
   if (!request || request.number !== undefined || !note) return;
   request.progress = [...(request.progress ?? []), note].slice(-8);
   saveTask(taskPath, request.text, Date.now(), request.progress);
+}
+// Keep working and listen: speaking or typing while a task is under
+// way steers it instead of cancelling it. The update folds into the
+// saved task, the current step is given a moment to finish safely
+// (a drag always releases its button), and then the turn restarts
+// from a fresh screen with the combined instruction and progress.
+// Only an explicit stop word stops. No question is asked either way.
+let taskActive = false,
+  steerTimer,
+  steerText = "",
+  steerApplying = false;
+function cancelSteering() {
+  clearTimeout(steerTimer);
+  steerTimer = undefined;
+  steerText = "";
+}
+async function applySteering() {
+  // Words that arrive while an earlier update is being applied
+  // queue behind it; they are never dropped.
+  if (steerApplying) {
+    steerTimer = setTimeout(applySteering, 100);
+    return;
+  }
+  const update = steerText.trim();
+  cancelSteering();
+  if (!update) return;
+  if (stopCommand(update)) return stop();
+  // A review question owns the moment; steering waits behind it
+  // rather than bypassing or cancelling it.
+  if (reviewing()) {
+    steerText = update;
+    steerTimer = setTimeout(applySteering, 1000);
+    return;
+  }
+  steerApplying = true;
+  try {
+    cancelAutoResume();
+    autoResume.reset();
+    const combined = combinedTask(request?.text, update);
+    rememberRequest(combined);
+    taskActive = true;
+    noteProgress("User update while working: " + update);
+    // Let the step in flight finish; after a short cap the restart
+    // below cancels between steps, and a drag still releases.
+    for (let waited = 0; executing !== undefined && waited < 2500; waited += 50)
+      await delay(50);
+    if (reviewing()) {
+      steerText = update;
+      steerTimer = setTimeout(applySteering, 1000);
+      return;
+    }
+    await run(
+      "Carry on with this request, incorporating the user's latest update. Part of it may already be done, so look at the screen first and continue from where it stopped, without repeating finished steps: " +
+        combined +
+        (request.progress?.length
+          ? "\nProgress so far: " + request.progress.join(" ")
+          : ""),
+    );
+  } finally {
+    steerApplying = false;
+    // Words that arrived while this update was being applied are
+    // steering too, not lost.
+    if (steerText && !steerTimer) steerTimer = setTimeout(applySteering, 100);
+  }
+}
+// Spoken fragments are cumulative and may still grow ("ruko" can
+// become "ruko, pehle ye karo"), so steering waits a beat for the
+// utterance to settle; a stop word waits a shorter beat. Typed and
+// final local transcripts are already complete and apply at once.
+function queueSteering(text, immediate = false) {
+  steerText = text.trim();
+  clearTimeout(steerTimer);
+  steerTimer = setTimeout(
+    applySteering,
+    immediate ? 0 : stopCommand(steerText) ? 450 : 800,
+  );
 }
 const paused = (message) => ({
   title: tr("Paused"),
@@ -2032,6 +2113,8 @@ function stop(message = "") {
   watchdog.stop();
   if (!message) {
     // An explicit Stop also forgets the task and any automatic carry-on.
+    cancelSteering();
+    taskActive = false;
     cancelAutoResume();
     autoResume.reset();
     clearTask(taskPath);
@@ -2180,6 +2263,9 @@ function finish(message, kind = "done") {
   placed = undefined;
   busy = false;
   if (kind === "done" || kind === "reply") {
+    // Finished: the next words are a new request, not steering.
+    taskActive = false;
+    cancelSteering();
     clearTask(taskPath);
     autoResume.reset();
   }
@@ -3491,6 +3577,13 @@ function connect() {
       .join("\n"),
     cancel,
     working: () => busy,
+    // Speech during work is steering, not a takeover: the provider
+    // may drop its model turn, but the task, its actions and the
+    // epoch carry on until the words are folded in.
+    steer: () => {
+      hearing = true;
+      visibility?.restore();
+    },
     shortcuts,
     // Live voice (Gemini/Realtime) hears the task inside the provider
     // session; without this the words never reached rememberRequest and
@@ -3498,17 +3591,51 @@ function connect() {
     // This only remembers; it never triggers input by itself.
     heard: (text) => {
       if (typeof text !== "string" || !text.trim()) return;
-      if (spokenStop(text) || request?.readOnly) return;
+      if (request?.readOnly) return;
+      const words = text.trim();
+      // A stop word stops, after a short beat in case more words
+      // follow it. Other fresh words while a task is active steer
+      // that task; the work itself is not cancelled for them.
+      if (stopCommand(words)) return queueSteering(words);
       if (learningCommand(text) || desktopCommand(text) || browserCommand(text))
         return;
-      rememberRequest(text.trim());
+      if (
+        taskActive &&
+        request &&
+        (steerText
+          ? !freshUtterance(steerText, words)
+          : freshUtterance(request.text, words))
+      ) {
+        ui("partial", words);
+        return queueSteering(words);
+      }
+      rememberRequest(words);
+      taskActive = true;
     },
     // Only current, final local transcripts reach this hook. Consume Stop
     // before remembering a request, running a workflow or taking a picture.
     workflow: (text) => {
-      if (spokenStop(text)) {
+      if (stopCommand(text)) {
         stop();
         return tr("Stopped");
+      }
+      // Final words while a task is active steer it: fold them in
+      // and carry on, instead of replacing the task or cancelling.
+      if (
+        taskActive &&
+        request &&
+        !request.readOnly &&
+        freshUtterance(request.text, text) &&
+        !learningCommand(text) &&
+        !desktopCommand(text) &&
+        !browserCommand(text) &&
+        // Numbered selections and local commands stay local; they
+        // are not steering words for the model task.
+        numberCommand(text, numbers.active, config.language) === undefined &&
+        !shortcuts.peek(text, config.language)
+      ) {
+        queueSteering(text, true);
+        return STEERED;
       }
       if (request?.readOnly) return undefined;
       if (learningCommand(text)) {
@@ -3524,6 +3651,7 @@ function connect() {
         return tr("Type browser commands in the bar.");
       }
       rememberRequest(text);
+      taskActive = true;
       acted = false;
       if (!isWorkflow(text)) return undefined;
       return inPlace(() => runWorkflow(text, true));
@@ -4174,6 +4302,13 @@ ipcMain.on("command", (event, input, editor) => {
   if (!fromBar(event) || typeof input !== "string") return;
   if (!input.trim()) return;
   if (waylandOnly) return waylandCommand(event, input);
+  // Typed while working steers the task; only a stop word stops it.
+  // A review question still owns the moment and is never bypassed.
+  if (!editor && stopCommand(input)) return stop();
+  if (!editor && busy && taskActive && request && !lesson) {
+    if (!reviewing()) queueSteering(input, true);
+    return;
+  }
   const handled = manageLearning(input, editor);
   if (handled) return handled;
   const task = desktopCommand(input);
@@ -4301,6 +4436,7 @@ async function run(input, command) {
   }
   if (browserCommand(input))
     return end("note", tr("Type browser commands in the bar."));
+  taskActive = true;
   acted = false;
   if (command === undefined) numbers.clear();
   const step =

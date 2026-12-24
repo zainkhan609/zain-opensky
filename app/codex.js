@@ -26,6 +26,7 @@ const { complete } = require("./complete");
 const { ready, transcribe } = require("./local-services");
 const { quickInstructions: instructions } = require("./realtime");
 const { Speech, noTranscript } = require("./speech");
+const { STEERED } = require("./steering");
 const { takeProviderEnvironment } = require("./providers");
 const { connectorPath } = require("./connector");
 
@@ -242,7 +243,8 @@ class Subscription {
     };
     this.speech = new Speech(
       () => {
-        this.interrupt();
+        if (this.working?.() && this.steer) this.steerStart();
+        else this.interrupt();
         this.status("Listening…");
       },
       (url, pending) => {
@@ -355,7 +357,8 @@ class Subscription {
       const workflow = this.workflow?.(text);
       if (workflow) {
         const result = await workflow;
-        if (!this.closed && g === this.generation) this.done(result);
+        if (result !== STEERED && !this.closed && g === this.generation)
+          this.done(result);
         return;
       }
       const step = this.shortcuts.match(text, this.language);
@@ -533,6 +536,12 @@ class Subscription {
     this.server
       .request("turn/interrupt", { threadId: this.threadId, turnId })
       .catch(() => {});
+  }
+  steerStart() {
+    this.generation++;
+    if (this.current) this.abort(this.current.id);
+    this.current = null;
+    this.steer?.();
   }
   interrupt() {
     this.generation++;

@@ -1,5 +1,6 @@
 const { conversation } = require("./conversation");
 const { Speech, noTranscript } = require("./speech");
+const { STEERED } = require("./steering");
 const { readMessage, IncompleteResponseError } = require("./chat-stream");
 const { quickInstructions: instructions } = require("./realtime");
 const {
@@ -78,7 +79,9 @@ class ChatCompletions {
     this.rate = this.constructor.rate;
     this.speech = new Speech(
       () => {
-        this.interrupt();
+        // Words during work steer it; they do not cancel the task.
+        if (this.working?.() && this.steer) this.steerStart();
+        else this.interrupt();
         this.status("Listening…");
       },
       (audio, pending) => this.ask(null, audio, pending),
@@ -109,7 +112,7 @@ class ChatCompletions {
         const workflow = this.workflow?.(text);
         if (workflow) {
           const result = await workflow;
-          if (!turn.signal.aborted) this.done(result);
+          if (result !== STEERED && !turn.signal.aborted) this.done(result);
           return;
         }
         const step = this.shortcuts.match(text, this.language);
@@ -317,6 +320,13 @@ class ChatCompletions {
       { role: "user", content: text || "Previous spoken request" },
       { role: "assistant", content: answer },
     ].slice(-8);
+  }
+  steerStart() {
+    // Drop only the model turn the new words supersede. The task,
+    // any batch in flight and the epoch carry on; main folds the
+    // words in and restarts with the combined instruction.
+    this.turn?.abort();
+    this.steer?.();
   }
   interrupt() {
     // “No, make it green” only makes sense next to the request it corrects.

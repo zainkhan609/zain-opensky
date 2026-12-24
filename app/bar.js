@@ -95,15 +95,20 @@ function refresh() {
   );
   panel.classList.toggle("listening", mode === "listening");
   panel.classList.toggle("heard", mode === "listening" && !!said);
-  input.hidden = !idle;
+  // Keep working and listen: the field stays available while a task
+  // runs, so typing steers it instead of being locked out.
+  input.hidden = !idle && mode !== "working";
   const hasReply = !$("sheet").hidden && $("sheet").dataset.kind === "reply";
   input.placeholder = lesson
     ? lesson.editor
       ? tr("Edit workflow…")
       : tr("Learning · {count}/8", { count: lesson.count })
-    : hasReply
-      ? tr("Ask a follow-up…")
-      : hint || (prefs?.oneWindow ? tr("One window only") : tr("Ask Opensky…"));
+    : mode === "working"
+      ? tr("Add or change…")
+      : hasReply
+        ? tr("Ask a follow-up…")
+        : hint ||
+          (prefs?.oneWindow ? tr("One window only") : tr("Ask Opensky…"));
   closeReply.hidden = !!lesson || !hasReply || !idle || running;
   closeReply.title = tr("Close");
   closeReply.setAttribute("aria-label", closeReply.title);
@@ -485,15 +490,20 @@ async function listenOnOpen() {
   await beginVoice(true);
 }
 // Typing instead of speaking goes into the bar and stops listening.
+// While a task is working, typing steers it: neither the work nor
+// the microphone is stopped for it.
 function typeInstead(e) {
   const paused = mode === "paused";
-  if (!waiting && !paused && !(mode === "listening" && !said)) return;
+  const working = mode === "working";
+  if (!waiting && !paused && !working && !(mode === "listening" && !said))
+    return;
   if (e.metaKey || e.ctrlKey || e.altKey || [...e.key].length !== 1) return;
   if (e.key === " " && e.target.closest?.("button")) return;
+  if (working && e.target === input) return;
   e.preventDefault();
   if (paused) show("idle");
   // After a pause the microphone can still be on.
-  if (!paused || voice) {
+  if (!working && (!paused || voice)) {
     reset();
     sky.send("stop");
   }

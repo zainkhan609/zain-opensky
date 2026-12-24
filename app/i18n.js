@@ -403,6 +403,7 @@ const korean = {
   "The local model isn’t part of this version of Opensky.":
     "이 버전의 Opensky에는 로컬 모델이 포함되어 있지 않습니다.",
   "I couldn’t locate that control.": "해당 항목을 찾을 수 없습니다.",
+  "Add or change…": "추가하거나 바꾸기…",
   "Ask a follow-up…": "이어서 질문하기…",
   Send: "보내기",
   "That didn’t work": "잘되지 않았습니다",
@@ -1270,6 +1271,7 @@ const simplifiedChinese = {
   "The local model isn’t part of this version of Opensky.":
     "此版本的 Opensky 不包含本地模型。",
   "I couldn’t locate that control.": "找不到该控件。",
+  "Add or change…": "添加或更改…",
   "Ask a follow-up…": "继续提问…",
   Send: "发送",
   "That didn’t work": "没有成功",
@@ -2174,6 +2176,7 @@ const traditionalChinese = {
   "The local model isn’t part of this version of Opensky.":
     "此版本的 Opensky 不包含本機模型。",
   "I couldn’t locate that control.": "找不到該控制項。",
+  "Add or change…": "添加或更改…",
   "Ask a follow-up…": "繼續提問…",
   Send: "傳送",
   "That didn’t work": "沒有成功",

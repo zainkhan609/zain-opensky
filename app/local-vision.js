@@ -13,6 +13,7 @@ const { pointTarget } = require("./controls/map");
 const { instructions } = require("./realtime");
 
 const { Speech, noTranscript } = require("./speech");
+const { STEERED } = require("./steering");
 const {
   endpoint,
   ready,
@@ -153,7 +154,8 @@ class LocalVision {
     this.rate = 16000;
     this.speech = new Speech(
       () => {
-        this.interrupt();
+        if (this.working?.() && this.steer) this.steerStart();
+        else this.interrupt();
         this.status("Listening…");
       },
       (audio, pending) => this.ask(null, audio, pending),
@@ -278,7 +280,7 @@ class LocalVision {
         const workflow = this.workflow?.(text);
         if (workflow) {
           const result = await workflow;
-          if (!signal.aborted) this.done(result);
+          if (result !== STEERED && !signal.aborted) this.done(result);
           return;
         }
         const step = this.shortcuts.match(text, this.language);
@@ -522,6 +524,10 @@ class LocalVision {
       { role: "assistant", content: answer },
     ].slice(-8);
     this.done(answer || "Done");
+  }
+  steerStart() {
+    this.round?.abort();
+    this.steer?.();
   }
   interrupt() {
     this.round?.abort();
