@@ -418,7 +418,7 @@ function queueSteering(text, immediate = false) {
   clearTimeout(steerTimer);
   steerTimer = setTimeout(
     applySteering,
-    immediate ? 0 : stopCommand(steerText) ? 450 : 800,
+    immediate ? 0 : stopCommand(steerText) ? 250 : 800,
   );
 }
 const paused = (message) => ({
@@ -2633,6 +2633,9 @@ function alreadyThere(name) {
 // notes for task memory are saved separately and never displayed here.
 function progress(text) {
   if (text === "Listening…") return ui("listening");
+  // Speech ended and work resumed: hearing must not stay on, or
+  // the stall watchdog stays disabled and "Working" can hang.
+  hearing = false;
   // A turn starting is progress; streamed reply text is not, or a
   // trickling model could hold "Working" forever.
   if (
@@ -3913,7 +3916,10 @@ async function startListening(requested, automatic) {
       throw error;
     });
   if (requested !== epoch) return;
-  request = undefined;
+  // Starting the mic while a task runs (to steer or stop it by
+  // voice) must not forget that task or clear its busy state.
+  const wasBusy = busy && taskActive;
+  if (!wasBusy) request = undefined;
   driver.beginInput?.();
   guard.access.warm?.();
   const client = connect();
@@ -3944,9 +3950,16 @@ async function startListening(requested, automatic) {
       });
       return;
     }
-    busy = false;
+    if (!wasBusy) busy = false;
   }
   if (requested !== epoch) return;
+  if (wasBusy) {
+    voice = true;
+    visibility?.restore();
+    presence?.setToolTip(listeningTip());
+    watchEscape();
+    return { capture: false, rate: client.rate || 24000 };
+  }
   const target = origin();
   holding = automatic && !linux && !hearsDirectly() && bar.isFocused();
   const version = barFocusVersion;

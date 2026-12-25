@@ -149,6 +149,7 @@ class Gemini {
     );
     this.rate = this.wire.rate;
     this.seen = new Set();
+    this.pendingAudio = [];
   }
   async voiceReady() {
     await this.connect();
@@ -300,6 +301,11 @@ class Gemini {
             this.displayVersion,
           );
           if (this.streaming) this.startVideo();
+          // Words spoken while reconnecting were kept, not dropped:
+          // send them now so mid-task speech is still heard.
+          const queued = this.pendingAudio;
+          this.pendingAudio = [];
+          for (const chunk of queued) this.audio(chunk);
           resolve();
           return;
         }
@@ -318,9 +324,18 @@ class Gemini {
     });
   }
   audio(bytes) {
-    if (this.closed || !this.ready) return;
+    if (this.closed) return;
     const data = Buffer.from(bytes);
     if (data.length !== this.rate / 25) return;
+    if (!this.ready) {
+      if (!this.streaming) return;
+      // Reconnecting must not silently swallow speech (a spoken
+      // "ruko" during those seconds still counts). Keep up to
+      // about five seconds and flush it when the session is ready.
+      this.pendingAudio.push(data);
+      if (this.pendingAudio.length > 250) this.pendingAudio.shift();
+      return;
+    }
     if (!this.streaming) {
       this.streaming = true;
       this.startVideo();
@@ -465,11 +480,20 @@ class Gemini {
       // listening itself never trips the stall deadline.
       if (this.turn) {
         if (e.started || e.interrupted) this.steer?.();
+        // A new utterance starts a new transcript. Without this,
+        // Google fragments for mid-task words append to the original
+        // request ("sheet solve karo" + "ruko"), main sees one long
+        // cumulative request instead of fresh steering/stop words,
+        // and the spoken stop is never recognised.
+        if ((e.started || e.interrupted) && !this.utteranceActive)
+          this.turn.heard = "";
         this.status("Listening…");
         this.deadline(this.turn);
       }
-      return;
+      // A transcript riding in the same event must not be dropped.
+      if (!e.transcript) return;
     }
+    if (e.spoken && !e.transcript) this.utteranceActive = false;
     if (e.spoken && this.streaming) {
       this.speaking = false;
       if (!this.turn) {
@@ -484,6 +508,7 @@ class Gemini {
     // Never let a frame, a greeting or a late response initiate desktop input.
     if (!turn || turn.preparing) return;
     if (e.transcript && this.streaming) {
+      this.utteranceActive = true;
       // Google streams input transcription in fragments; OpenRouter sends it whole.
       turn.heard = this.direct
         ? (turn.heard || "") + e.transcript
@@ -509,7 +534,10 @@ class Gemini {
       }
       this.deadline(turn);
     }
-    if (e.calls?.length) return this.execute(turn, e.calls);
+    if (e.calls?.length) {
+      this.utteranceActive = false;
+      return this.execute(turn, e.calls);
+    }
     if (e.done) {
       // Native NON_BLOCKING tools close the originating model turn before
       // generating a follow-up. The router folds the calls into response.done.

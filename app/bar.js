@@ -115,7 +115,9 @@ function refresh() {
   $("words").hidden = idle || (mode === "listening" && !said);
   $("words").textContent = said;
   $("rec").hidden = !recording;
-  $("wave").hidden = mode !== "listening";
+  // The microphone stays visible on top while a task runs, so it
+  // is clear voice can still steer or stop the work.
+  $("wave").hidden = !(mode === "listening" || (voice && mode === "working"));
   $("gear").hidden = !idle || !!prefs?.wayland;
   const open = !$("settings").hidden;
   $("gear").replaceChildren(draw(open ? "close" : "gear"));
@@ -128,10 +130,18 @@ function refresh() {
   // Typing works without a microphone. The button then sends what's written.
   const voiceOff =
     !!lesson || prefs?.oneWindow || prefs?.wayland || prefs?.voice === false;
+  // While working without voice, the mic button stays on the bar:
+  // pressing it starts listening without cancelling the task, so
+  // spoken steering and "ruko" work mid-task. With voice already
+  // on, the wave shows instead and Stop stays reachable.
   $("go").hidden =
-    running || recording || ["paused", "done"].includes(mode)
+    recording || ["paused", "done"].includes(mode)
       ? true
-      : voiceOff && !typed;
+      : mode === "working"
+        ? voice || voiceOff
+        : running
+          ? true
+          : voiceOff && !typed;
   $("go").classList.toggle("mic", !typed);
   $("go").classList.toggle("stop", typed);
   $("go").replaceChildren(draw(typed ? "send" : "mic"));
@@ -369,7 +379,9 @@ async function startVoice(automatic, trialId) {
   const session = await sky.invoke("voice", automatic, trialId);
   if (v !== version || !session) return;
   voice = true;
-  show("listening");
+  // Starting the mic mid-task must not hide that work is running.
+  if (mode !== "working") show("listening");
+  else refresh();
   const mic = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
   });
@@ -401,7 +413,9 @@ async function startVoice(automatic, trialId) {
   context = new AudioContext({ sampleRate: rate });
   await context.audioWorklet.addModule("audio.js");
   if (v !== version) return;
-  const processor = new AudioWorkletNode(context, "pcm");
+  const processor = new AudioWorkletNode(context, "pcm", {
+    processorOptions: { rate },
+  });
   processor.onprocessorerror = audioFailed;
   processor.port.onmessage = ({ data }) => {
     if (!voice || v !== version) return;
@@ -847,7 +861,7 @@ sky.on("ui", async (name, data) => {
       break;
     }
     case "partial":
-      if (mode === "listening") {
+      if (mode === "listening" || mode === "working") {
         waiting = false;
         said = data;
         refresh();

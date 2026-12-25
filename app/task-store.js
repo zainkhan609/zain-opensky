@@ -15,7 +15,17 @@ function saveTask(file, text, now = Date.now(), progress = []) {
   try {
     fs.writeFileSync(
       file,
-      JSON.stringify({ text: text.slice(0, 2000), progress: notes, at: now }),
+      // Steering updates are appended at the end, so a plain head
+      // slice would cut off the latest words. Keep the original
+      // request and the newest updates, dropping the middle.
+      JSON.stringify({
+        text:
+          text.length <= 4000
+            ? text
+            : text.slice(0, 1500) + "\n…\n" + text.slice(-2400),
+        progress: notes,
+        at: now,
+      }),
       { mode: 0o600 },
     );
   } catch {

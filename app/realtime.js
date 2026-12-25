@@ -97,6 +97,10 @@ class Live {
           audio: {
             input: {
               format: { type: "audio/pcm", rate: 24000 },
+              // Without input transcription the spoken words never
+              // reach main: no remembered task, no steering fold-in,
+              // and a spoken "ruko" cannot stop the work.
+              transcription: { model: "gpt-4o-mini-transcribe" },
               turn_detection: {
                 type: "server_vad",
                 silence_duration_ms: 270,
@@ -308,6 +312,10 @@ class Live {
         this.status("Listening…");
         this.speaking = this.generation;
         await this.prefetch(this.generation);
+        break;
+      case "conversation.item.input_audio_transcription.completed":
+        if (typeof e.transcript === "string" && e.transcript.trim())
+          this.heard?.(e.transcript.trim());
         break;
       case "input_audio_buffer.committed":
         if (this.speaking !== this.generation) return;
