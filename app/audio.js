@@ -16,10 +16,8 @@ class PCM extends AudioWorkletProcessor {
     for (let i = 0; i < input.length; i++) {
       while (this.position <= i) {
         const fraction = this.position - Math.floor(this.position);
-        const sample =
-          this.previous * (1 - fraction) + input[i] * fraction;
-        this.chunk[this.offset++] =
-          Math.max(-1, Math.min(1, sample)) * 32767;
+        const sample = this.previous * (1 - fraction) + input[i] * fraction;
+        this.chunk[this.offset++] = Math.max(-1, Math.min(1, sample)) * 32767;
         if (this.offset === this.chunk.length) {
           this.port.postMessage(this.chunk.buffer);
           this.chunk = new Int16Array(this.rate / 50);

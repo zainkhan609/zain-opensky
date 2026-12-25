@@ -26,7 +26,10 @@ function isNoise(text) {
 // keeps the full wait so words are not cut in half.
 function endpointDelay(text, stop = false) {
   if (stop) return 250;
-  const words = String(text || "").trim().split(/\s+/u).filter(Boolean);
+  const words = String(text || "")
+    .trim()
+    .split(/\s+/u)
+    .filter(Boolean);
   if (words.length <= 4) return 350;
   if (words.length <= 8) return 550;
   return 800;
@@ -78,7 +81,9 @@ class StepLedger {
     if (!this.entries.length) return "";
     return (
       "\nSteps already done (never repeat these): " +
-      this.entries.map((e) => `${e.index}. ${e.summary} ${e.outcome}`).join("; ")
+      this.entries
+        .map((e) => `${e.index}. ${e.summary} ${e.outcome}`)
+        .join("; ")
     );
   }
   clear() {
