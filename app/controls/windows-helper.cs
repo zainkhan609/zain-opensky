@@ -341,7 +341,13 @@ public static class Helper {
       var window = Get(request, "window") as string;
       var reply = new Dictionary<string, object> { { "id", Get(request, "id") }, { "focus", null } };
       try {
-        if (Flag(request, "named") && self != 0) {
+        if (Flag(request, "snapshot") && self != 0) {
+          var at = Get(request, "at") as IDictionary<string, object>;
+          var view = at == null ? new ActiveWindow(self) :
+            new ActiveWindow(self, Number(at, "x"), Number(at, "y"));
+          view.Walk(false);
+          if (view.Active()) reply["view"] = view;
+        } else if (Flag(request, "named") && self != 0) {
           // Never cache a previous walk. Only the process is reused.
           var view = new ActiveWindow(self);
           view.Walk(true);

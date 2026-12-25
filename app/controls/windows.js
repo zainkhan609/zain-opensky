@@ -109,6 +109,11 @@ function createAdapter(
     if (!start || signal?.aborted || startup.failures >= maxStartupFailures)
       return Promise.resolve(failure);
     const request = { self: process.pid };
+    if (reading && options?.named !== true && reader?.snapshotPlain && !options?.viaHelper) {
+      const plain = reader.snapshotPlain(signal, options?.at);
+      if (plain) return plain.then((reply) =>
+        reply === undefined ? run(method, { ...options, viaHelper: true }) : reply);
+    }
     if (reading && options?.named === true) {
       // Keep long local walks off the keyboard helper. A separate display
       // still requires its own point-bound one-shot lookup.
@@ -401,6 +406,15 @@ function createKeys(
     async snapshot(signal) {
       const reply = await ask({ self: process.pid, named: true }, signal);
       return signal?.aborted ? null : snapshotData(reply?.view, true);
+    },
+    // Persistent UIA daemon read: plain snapshot through the warm helper.
+    // Returns undefined when not warm so caller falls back to one-shot.
+    snapshotPlain(signal, at) {
+      if (!helper?.ready) return undefined;
+      const request = { self: process.pid, snapshot: true };
+      if (at) request.at = at;
+      return ask(request, signal).then((reply) =>
+        signal?.aborted ? null : snapshotData(reply?.view, false));
     },
     // Only use an already running helper. A failed probe is final.
     probe(request, signal) {
