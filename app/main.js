@@ -58,6 +58,8 @@ const {
   combinedTask,
   STEERED,
 } = require("./steering");
+const { StepLedger, isNoise, endpointDelay } = require("./step-ledger");
+const stepLedger = new StepLedger();
 const {
   LocalCommands,
   folders,
@@ -400,7 +402,8 @@ async function applySteering() {
         combined +
         (request.progress?.length
           ? "\nProgress so far: " + request.progress.join(" ")
-          : ""),
+          : "") +
+        stepLedger.resumeText(),
     );
   } finally {
     steerApplying = false;
@@ -414,11 +417,12 @@ async function applySteering() {
 // utterance to settle; a stop word waits a shorter beat. Typed and
 // final local transcripts are already complete and apply at once.
 function queueSteering(text, immediate = false) {
+  if (isNoise(text)) return;
   steerText = text.trim();
   clearTimeout(steerTimer);
   steerTimer = setTimeout(
     applySteering,
-    immediate ? 0 : stopCommand(steerText) ? 250 : 800,
+    immediate ? 0 : endpointDelay(steerText, stopCommand(steerText)),
   );
 }
 const paused = (message) => ({
@@ -2118,6 +2122,7 @@ function stop(message = "") {
     cancelAutoResume();
     autoResume.reset();
     clearTask(taskPath);
+    stepLedger.clear();
   }
   const blocked = message && guard.blocked && guard.reason;
   windowOnly.clear();
@@ -2922,6 +2927,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
   };
   for (const [index, step] of steps.entries()) {
     beat();
+    stepLedger.record(step);
     Object.assign(progress, { index, result });
     await soundsClear(signal);
     away = background = physical = false;
@@ -3596,6 +3602,7 @@ function connect() {
       if (typeof text !== "string" || !text.trim()) return;
       if (request?.readOnly) return;
       const words = text.trim();
+      if (isNoise(words)) return;
       // A stop word stops, after a short beat in case more words
       // follow it. Other fresh words while a task is active steer
       // that task; the work itself is not cancelled for them.
