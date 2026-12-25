@@ -523,3 +523,22 @@ test("instructions act silently without narrating each step", () => {
     assert.match(text, /only speak or write the final result/);
   }
 });
+
+test("spoken words reach main so steering and stop can be recognised", async () => {
+  const heard = [];
+  const { client, ws, errors } = setup({ heard: (t) => heard.push(t) });
+  ws.open();
+  const session = ws.sent.find((e) => e.type === "session.update");
+  assert.ok(session.session.audio.input.transcription);
+  ws.emit(
+    "message",
+    JSON.stringify({
+      type: "conversation.item.input_audio_transcription.completed",
+      transcript: "ye task band kar do",
+    }),
+  );
+  await tick();
+  assert.deepEqual(heard, ["ye task band kar do"]);
+  assert.deepEqual(errors, []);
+  client.close();
+});

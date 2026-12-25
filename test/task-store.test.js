@@ -29,3 +29,21 @@ test("the last task survives a restart and can be cleared", (t) => {
   saveTask(file, "   ", 1000);
   assert.equal(loadTask(file, 2000), undefined);
 });
+
+test("a long task keeps its latest steering update", (t) => {
+  const file = path.join(
+    fs.mkdtempSync(path.join(os.tmpdir(), "opensky-task-")),
+    "last-task.json",
+  );
+  t.after(() =>
+    fs.rmSync(path.dirname(file), { recursive: true, force: true }),
+  );
+  const text =
+    "AFM question sheet may solve karo " +
+    "x".repeat(5000) +
+    "\nUpdate from the user while working: total bi likho";
+  saveTask(file, text, 1000, []);
+  const loaded = loadTask(file, 2000);
+  assert.match(loaded.text, /^AFM question/);
+  assert.match(loaded.text, /total bi likho$/);
+});

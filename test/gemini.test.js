@@ -1424,3 +1424,36 @@ test("Gemini can restore missing spaces only where matching visible text confirm
   assert(!status.some((s) => s.includes("private thought")));
   assert.deepEqual(actions, []);
 });
+test("a spoken stop during a spoken task is heard as its own words", async (t) => {
+  let release;
+  const heard = [];
+  const { bot, cancelled, errors } = setup(t, "gemini", {
+    act: () => new Promise((resolve) => (release = resolve)),
+    steer: () => {},
+    heard: (text) => heard.push(text),
+  });
+  const ws = await start(bot);
+  bot.audio(Buffer.alloc(640));
+  for (let i = 0; i < 20 && !bot.screen?.previous; i++) await flush();
+  // The task itself is spoken, in fragments.
+  ws.message({ voiceActivity: { type: "ACTIVITY_START" } });
+  ws.message({
+    serverContent: { inputTranscription: { text: "sheet may " } },
+  });
+  ws.message({
+    serverContent: { inputTranscription: { text: "solve karo" } },
+  });
+  ws.message({ voiceActivity: { type: "ACTIVITY_END" } });
+  ws.message({ toolCall: { functionCalls: [call] } });
+  for (let i = 0; i < 20 && !release; i++) await flush();
+  assert.ok(release, "the batch is executing");
+  // Mid-task, Zain says stop. It must arrive as "ruko" alone, not
+  // glued onto the original request, or main cannot recognise it.
+  ws.message({ voiceActivity: { type: "ACTIVITY_START" } });
+  ws.message({ serverContent: { inputTranscription: { text: "ruko" } } });
+  assert.equal(heard.at(-1), "ruko");
+  assert.equal(cancelled(), 0);
+  assert.deepEqual(errors, []);
+  release("Executed");
+  await flush();
+});

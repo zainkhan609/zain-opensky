@@ -56,3 +56,15 @@ test("an update folds into the task and wins conflicts", () => {
   assert.equal(combinedTask(combined, "answer Urdu may bi samjhao"), combined);
   assert.equal(combinedTask("", "CapCut kholo"), "CapCut kholo");
 });
+
+test("task stop phrases stop, talking about a task does not", () => {
+  for (const text of [
+    "ye task band kar do",
+    "task band karo",
+    "is task ko band kar do",
+    "kaam band kar do",
+    "bas ruk jao",
+  ])
+    assert.equal(stopCommand(text), true, text);
+  assert.equal(stopCommand("ye task band karne wala button dabao"), false);
+});

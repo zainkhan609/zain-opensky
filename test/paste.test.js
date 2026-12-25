@@ -47,7 +47,7 @@ function place(data) {
   };
 }
 const run = (places, send = async () => {}) =>
-  paste("سلام", { places, ClipboardItem, send, limit: 50 });
+  paste("سلام", { places, ClipboardItem, send, limit: 1000 });
 
 test("paste, then restore every format of both clipboards", async () => {
   const files = {
