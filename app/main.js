@@ -59,6 +59,7 @@ const {
   STEERED,
 } = require("./steering");
 const { StepLedger, isNoise, endpointDelay } = require("./step-ledger");
+const { ScreenPrefetch } = require("./screen-prefetch");
 const stepLedger = new StepLedger();
 const {
   LocalCommands,
@@ -2435,7 +2436,13 @@ const requests = new Map();
 ipcMain.on("result", (event, id, value, error) => {
   if (fromBar(event)) requests.get(id)?.(value, error);
 });
+const screenPrefetch = new ScreenPrefetch({ capture: () => rawCapture() });
 async function capture(signal) {
+  const prefetched = !signal && screenPrefetch.take();
+  if (prefetched) return prefetched;
+  return rawCapture(signal);
+}
+async function rawCapture(signal) {
   const output = await driver.monitor(signal);
   signal?.throwIfAborted();
   const shot = await driver.screenshot(output.name, signal);
@@ -3591,6 +3598,7 @@ function connect() {
     // epoch carry on until the words are folded in.
     steer: () => {
       hearing = true;
+      screenPrefetch.warm();
       visibility?.restore();
     },
     shortcuts,
@@ -3769,6 +3777,7 @@ function connect() {
         handBack();
         visibility?.restore();
         hearing = true;
+        screenPrefetch.warm();
       }
       busy = true;
       ui("busy", true);

@@ -10,11 +10,21 @@ const { wave } = require("./speech");
 const model = "ggml-base-q5_1.bin";
 const modelDigest =
   "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898";
+const gpuProgram = "whisper-server-gpu.exe";
 function programs(platform, arch = process.arch) {
   if (platform !== "win32") return ["whisper-server"];
   return arch === "arm64"
     ? ["whisper-server.exe"]
     : ["whisper-server.exe", "whisper-server-compat.exe"];
+}
+// Optional GPU build: only used when the file is already present beside the
+// packaged server (never downloaded). Any failure falls back to CPU builds.
+function withGpu(dir, list, platform = process.platform, arch = process.arch) {
+  if (platform !== "win32" || arch === "arm64") return list;
+  try {
+    if (existsSync(join(dir, gpuProgram))) return [gpuProgram, ...list];
+  } catch {}
+  return list;
 }
 const files = (platform, arch) => [
   ...programs(platform, arch),
@@ -49,7 +59,7 @@ class PackagedServer {
     } = {},
   ) {
     Object.assign(this, { dir, platform, arch, spawn, request, timeout });
-    this.programs = list;
+    this.programs = withGpu(dir, list, platform, arch);
   }
   // The folder it runs in.
   folder() {
@@ -72,7 +82,11 @@ class PackagedServer {
         // It already had a full minute. Don't keep someone waiting for three.
         if (error.name === "TimeoutError") break;
         // This PC can't run the faster build. Stay on the compatible one.
-        if (error.code === illegalInstruction && this.programs.length > 1)
+        if (
+          (error.code === illegalInstruction ||
+            this.programs[0] === gpuProgram) &&
+          this.programs.length > 1
+        )
           this.programs = this.programs.slice(1);
       }
     }
@@ -194,6 +208,8 @@ module.exports = {
   WhisperServer,
   files,
   programs,
+  withGpu,
+  gpuProgram,
   model,
   modelDigest,
 };
