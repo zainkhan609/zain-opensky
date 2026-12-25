@@ -1,10 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {
-  StepLedger,
-  isNoise,
-  endpointDelay,
-} = require("../app/step-ledger");
+const { StepLedger, isNoise, endpointDelay } = require("../app/step-ledger");
 
 test("ledger records bounded steps without typed text", () => {
   const ledger = new StepLedger(3);
@@ -37,12 +33,11 @@ test("noise is not steering", () => {
 test("endpointing is fast for short complete commands", () => {
   assert.equal(endpointDelay("ruko", true), 250);
   assert.equal(endpointDelay("total bi likho"), 350);
+  assert.equal(endpointDelay("pehle sheet kholo phir total check karo"), 550);
   assert.equal(
-    endpointDelay("pehle sheet kholo phir total check karo"),
-    550,
-  );
-  assert.equal(
-    endpointDelay("ye lambi baat hai jo abhi khatam nahi hui aur chal rahi hai"),
+    endpointDelay(
+      "ye lambi baat hai jo abhi khatam nahi hui aur chal rahi hai",
+    ),
     800,
   );
 });

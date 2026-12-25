@@ -42,9 +42,6 @@ test("gpu whisper only when file already present", () => {
   const list = ["whisper-server.exe", "whisper-server-compat.exe"];
   assert.deepEqual(withGpu(dir, list, "win32", "x64"), list);
   fs.writeFileSync(path.join(dir, gpuProgram), "");
-  assert.deepEqual(withGpu(dir, list, "win32", "x64"), [
-    gpuProgram,
-    ...list,
-  ]);
+  assert.deepEqual(withGpu(dir, list, "win32", "x64"), [gpuProgram, ...list]);
   assert.deepEqual(withGpu(dir, list, "linux", "x64"), list);
 });
